@@ -1,0 +1,28 @@
+name: Deploy to DConceptos Development
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    environment: DEV
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Create appsettings.json from secret
+        run: echo '${{ secrets.APPSETTINGS_DEV }}' > ./src/DConceptos_APK.WebApi/appsettings.json
+
+      - name: Create deploy.tar for CapRover
+        run: tar --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='deploy.tar' -cvf deploy.tar .
+
+      - name: Deploy to CapRover
+        uses: caprover/deploy-from-github@v1.1.2
+        with:
+          server: "${{ secrets.CAPROVER_SERVER_DEV }}"
+          app: "${{ secrets.APP_NAME_DEV }}"
+          token: "${{ secrets.APP_TOKEN_CAPROVER_DEV }}"

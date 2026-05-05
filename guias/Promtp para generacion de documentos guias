@@ -1,0 +1,3774 @@
+# 🚀 PROMPT COMPLETO - GUÍA DE CLEAN ARCHITECTURE SISTEMA DCONCEPTOS
+
+```markdown
+## Solicitud: Guía Completa de Clean Architecture - Sistema DConceptos de Gestión de Proyectos y Obras
+
+### 📋 Contexto General
+
+Necesito que me ayudes a crear un documento guía completo con código implementado que me permita aprender Clean Architecture desde cero hasta nivel profesional, aplicado a un **Sistema de Gestión de Proyectos de Diseño y Construcción** llamado **DConceptos**.
+
+**IMPORTANTE:**
+
+- Explica CADA línea de código con lujo de detalles
+- Primero explica conceptos de forma simple (para principiantes)
+- Luego explica con profundidad técnica (para desarrolladores profesionales)
+- Detalla el "por qué" y "para qué" de cada decisión arquitectónica
+- Explica cada librería, su propósito y alternativas
+- Documenta cada patrón de diseño aplicado
+- **Para CADA funcionalidad documenta:**
+  - ✅ Para qué se creó (propósito de negocio)
+  - 🔗 Con qué otras funcionalidades interactúa (dependencias)
+  - 🔄 En qué flujos de negocio interviene (casos de uso completos)
+- Si el documento es muy extenso, divídelo en partes numeradas
+
+---
+
+### 🎯 Descripción del Sistema
+
+**DConceptos** es una plataforma que gestiona proyectos de diseño de interiores y obras de construcción. El sistema tiene dos actores principales:
+
+1. **Clientes**: Personas que solicitan servicios de diseño y/o construcción
+2. **Técnicos**: Arquitectos/Ingenieros que ejecutan los proyectos
+
+**Flujo de negocio principal:**
+
+1. Cliente crea **solicitud** desde app móvil
+2. Técnico visita propiedad y ajusta cotización
+3. Solicitud se convierte en **Proyecto** (diseño) o **Obra** (construcción)
+4. **Proyectos** tienen fases con entregables que requieren aprobación
+5. **Obras** tienen actividades con evidencias fotográficas y cortes de pago
+6. Sistema de pagos fraccionados con pasarela
+7. Comunicación continua vía chat y notificaciones push
+
+**ACLARACIÓN CRÍTICA:**
+
+- Existe una **aplicación web** (Tienda Concepto) que NO desarrollamos nosotros
+- Nuestro sistema **MÓVIL** debe sincronizarse con esa web para usuarios
+- Todas las funcionalidades marcadas como "desde web" también deben implementarse en la API para la app móvil
+
+---
+
+### 🗄️ Modelo de Datos (Entidades Principales)
+
+#### 👤 Users y Autenticación
+
+**User**
+
+- Campos: id, email, password_hash, nombre_completo, telefono, direccion, avatar_url
+- Campos de rol: rol (ENUM: cliente/tecnico/admin/super_admin)
+- Campos de técnico: especialidad, numero_licencia, anos_experiencia, disponible_asignacion
+- Campos de cliente: empresa (opcional)
+- Control: activo, fecha_registro, ultima_sesion
+- Sincronización: tienda_concepto_id (ID externo)
+- Configuración: preferencias_notificacion (JSON)
+- Timestamps: created_at, updated_at
+
+**Relaciones de User:**
+
+- Un usuario puede tener múltiples solicitudes (como cliente)
+- Un usuario puede tener múltiples solicitudes asignadas (como técnico)
+- Un usuario puede tener múltiples proyectos (como cliente o técnico)
+- Un usuario puede tener múltiples obras (como cliente o técnico)
+- Un usuario puede participar en múltiples chats
+- Un usuario puede tener múltiples métodos de pago guardados
+- Un usuario puede tener múltiples notificaciones
+
+---
+
+#### 📝 Solicitudes
+
+**Solicitud**
+
+- Identificación: id_solicitud, codigo_solicitud (SOL-2025-XXXX)
+- Relaciones: id_cliente → User, id_tecnico_asignado → User
+- Tipo: tipo_servicio (ENUM: proyecto/obra)
+- Propiedad: tipo_propiedad, area_m2, cantidad_ambientes
+- Ubicación: ubicacion_provincia, ubicacion_ciudad, ubicacion_direccion
+- Descripción: descripcion (TEXT), presupuesto_estimado_min, presupuesto_estimado_max
+- Cotizaciones: cotizacion_automatica, cotizacion_tecnico, motivo_ajuste_cotizacion
+- Fechas: fecha_inicio_deseada, fecha_visita_tecnico, fecha_creacion, fecha_aprobacion
+- Estado: estado (ENUM: creada/verificacion_pago/tecnico_asignado/visita_realizada/cotizacion_ajustada/aprobada/rechazada/convertida)
+- Rechazo: motivo_rechazo (TEXT)
+- Timestamps: created_at, updated_at
+
+**Estados de Solicitud:**
+
+1. **creada**: Solicitud inicial del cliente
+2. **verificacion_pago**: Sistema verifica pago inicial
+3. **tecnico_asignado**: Admin asignó técnico
+4. **visita_realizada**: Técnico visitó la propiedad
+5. **cotizacion_ajustada**: Técnico actualizó cotización
+6. **aprobada**: Cliente aceptó la cotización
+7. **rechazada**: Cliente rechazó
+8. **convertida**: Se creó Proyecto u Obra
+
+**SolicitudArchivo**
+
+- Relación: id_solicitud → Solicitud
+- Archivo: nombre_archivo, url_archivo (Minio), tipo_archivo (MIME)
+- Descripción: descripcion (opcional)
+- Fecha: fecha_subida
+- Timestamp: created_at
+
+**Propósito de archivos opcionales:** Cliente puede adjuntar fotos de la propiedad actual o planos existentes para dar contexto al técnico antes de la visita.
+
+---
+
+#### 🎨 Proyectos (Diseño e Interiorismo)
+
+**Proyecto**
+
+- Identificación: id_proyecto, codigo_proyecto (PRO-2025-XXXX)
+- Relaciones: id_solicitud → Solicitud, id_cliente → User, id_tecnico_responsable → User
+- Información: nombre_proyecto, descripcion, ubicacion_completa, area_m2
+- Financiero: cotizacion_final (viene de solicitud.cotizacion_tecnico)
+- Estado: estado_general (ENUM: iniciado/en_progreso/pendiente_aprobacion/pago_pendiente/completado/cancelado/archivado)
+- Fase: fase_actual_id → ProyectoFase (fase activa)
+- Fechas: fecha_inicio, fecha_fin_estimada, fecha_fin_real
+- Archivo: archivado (BOOLEAN), fecha_archivado
+- Timestamps: created_at, updated_at
+
+**Estados de Proyecto:**
+
+1. **iniciado**: Proyecto recién creado
+2. **en_progreso**: Al menos una fase activa
+3. **pendiente_aprobacion**: Esperando aprobación de entregables
+4. **pago_pendiente**: Hay pagos vencidos
+5. **completado**: Todas las fases completadas
+6. **cancelado**: Proyecto cancelado
+7. **archivado**: Cliente lo ocultó del dashboard
+
+**FasePlantilla** (Datos Maestros)
+
+- Identificación: id_fase_plantilla
+- Información: nombre_fase, descripcion, orden (1, 2, 3)
+- Control: url_info (link explicativo), requiere_aprobacion_general, activa
+- Timestamp: created_at
+
+**Fases del Sistema:**
+
+1. **Levantamiento** (orden 1): Memoria descriptiva y planos técnicos
+2. **Ideas Conceptuales** (orden 2): Zonificación, Collage, Render
+3. **Proyecto Ejecutivo** (orden 3): Documentación técnica final
+
+**SubfasePlantilla** (Datos Maestros)
+
+- Relación: id_fase_plantilla → FasePlantilla
+- Información: nombre_subfase, descripcion, orden (dentro de la fase)
+- Control: requiere_aprobacion, url_info, activa
+- Timestamp: created_at
+
+**Subfases por Fase:**
+
+- **Levantamiento**: Memoria Descriptiva, Planos
+- **Ideas Conceptuales**: Zonificación, Collage, Render
+- **Proyecto Ejecutivo**: Documentación Ejecutiva
+
+**ProyectoFase** (Instancia por Proyecto)
+
+- Relaciones: id_proyecto → Proyecto, id_fase_plantilla → FasePlantilla
+- Estado: estado (ENUM: bloqueada/activa/en_progreso/pendiente_aprobacion/completada)
+- Control: visible_cliente (técnico decide visibilidad)
+- Fechas: fecha_inicio, fecha_completado
+- Timestamps: created_at, updated_at
+
+**Estados de Fase:**
+
+1. **bloqueada**: No se puede iniciar aún (fase anterior no completa)
+2. **activa**: Puede iniciarse
+3. **en_progreso**: Se está trabajando en ella
+4. **pendiente_aprobacion**: Esperando aprobación de subfases
+5. **completada**: Todas las subfases completadas
+
+**ProyectoSubfase** (Instancia por Proyecto)
+
+- Relaciones: id_proyecto_fase → ProyectoFase, id_subfase_plantilla → SubfasePlantilla
+- Estado: estado (ENUM: bloqueada/activa/en_progreso/pendiente_aprobacion/completada)
+- Control: visible_cliente
+- Fechas: fecha_inicio, fecha_completado
+- Timestamps: created_at, updated_at
+
+**Entregable**
+
+- Relaciones: id_proyecto → Proyecto, id_proyecto_subfase → ProyectoSubfase
+- Información: nombre_entregable, descripcion
+- Archivo: url_archivo (Minio), tipo_archivo
+- Versión: version (control de versiones: 1, 2, 3...)
+- Aprobación: requiere_aprobacion (BOOLEAN)
+- Estado: estado_aprobacion (ENUM: pendiente/aprobado/rechazado/cambios_solicitados)
+- Aprobación info: fecha_aprobacion, aprobado_por → User, comentario_aprobacion
+- Subida: fecha_subida, subido_por → User
+- Timestamps: created_at, updated_at
+
+**Flujo de Aprobación de Entregable:**
+
+1. Técnico sube entregable con requiere_aprobacion=TRUE
+2. Sistema crea chat automático
+3. Cliente recibe notificación
+4. Cliente puede: Aprobar / Rechazar / Solicitar Cambios
+5. Si rechaza o solicita cambios: Técnico sube nueva versión (version++)
+6. Ciclo se repite hasta aprobación
+7. Al aprobar: chat se archiva, subfase puede completarse
+
+---
+
+#### 🏗️ Obras (Construcción)
+
+**Obra**
+
+- Identificación: id_obra, codigo_obra (OBR-2025-XXXX)
+- Relaciones: id_solicitud → Solicitud (origen), id_proyecto → Proyecto (opcional si es continuación)
+- Relaciones: id_cliente → User, id_tecnico_responsable → User
+- Información: nombre_obra, descripcion, memoria_descriptiva (visible cliente), ubicacion_completa, area_m2
+- Presupuesto Elaboración: costo_elaboracion_presupuesto (default $500), presupuesto_elaboracion_pagado, fecha_pago_presupuesto
+- Presupuesto Total: presupuesto_total (suma de presupuestos), presupuesto_aprobado, fecha_aprobacion_presupuesto
+- Estado: estado_general (ENUM: presupuestando/presupuesto_pendiente_pago/presupuesto_pendiente_aprobacion/presupuesto_rechazado/aprobada/en_ejecucion/pausada/completada/cancelada/archivada)
+- Progreso: porcentaje_completado (calculado automáticamente)
+- Fechas: fecha_inicio, fecha_fin_estimada, fecha_fin_real
+- Cronograma: cronograma_visible (técnico decide visibilidad)
+- Archivo: archivado, fecha_archivado
+- Timestamps: created_at, updated_at
+
+**Estados de Obra:**
+
+1. **presupuestando**: Cliente pagó $500, técnico creando presupuesto
+2. **presupuesto_pendiente_pago**: Presupuesto listo, esperando pago de elaboración
+3. **presupuesto_pendiente_aprobacion**: Cliente debe aprobar o rechazar
+4. **presupuesto_rechazado**: Cliente rechazó (pago de $500 no se reembolsa)
+5. **aprobada**: Cliente aprobó, listo para iniciar
+6. **en_ejecucion**: Obra en progreso
+7. **pausada**: Temporalmente detenida
+8. **completada**: Todas las actividades completadas
+9. **cancelada**: Obra cancelada
+10. **archivada**: Cliente la ocultó
+
+**TipoActividad** (Datos Maestros)
+
+- Identificación: id_tipo_actividad
+- Información: nombre_tipo (Demolición, Electricidad, Plomería, Mampostería, Acabados, Pintura)
+- Visualización: codigo_color (HEX), icono (emoji), orden
+- Financiero: porcentaje_default (% típico del presupuesto total)
+- Control: activo
+- Timestamp: created_at
+
+**Tipos de Actividad Predefinidos:**
+
+1. **Demolición** (#FF0000, 🔴):
+2. **Electricidad** (#FFA500, 🟠):
+3. **Plomería** (#0000FF, 🔵):
+4. **Mampostería** (#00FF00, 🟢):
+5. **Acabados** (#800080, 🟣):
+6. **Pintura** (#8B4513, 🟤):
+
+**Producto** (Catálogo de Actividades - Importado de Excel)
+
+- Identificación: id_producto, codigo_producto
+- Información: nombre, descripcion
+- Relación: id_tipo_actividad → TipoActividad
+- Financiero: unidad_medida (m², ml, unidad, m³, kg), precio_unitario, moneda
+- Control: activo
+- Timestamps: created_at, updated_at
+
+**PresupuestoObra**
+
+- Relación: id_obra → Obra
+- Tipo: tipo_presupuesto (ENUM: original/adicional)
+- Información: nombre_presupuesto (para adicionales), descripcion
+- Financiero: monto_total (suma de actividades)
+- Control: visible_cliente (técnico decide), facturable (TRUE=cobra, FALSE=cortesía)
+- Justificación: motivo_no_facturable (si facturable=FALSE)
+- Aprobación: aprobado_cliente (para adicionales), fecha_aprobacion
+- Auditoría: fecha_creacion, creado_por → User
+- Timestamps: created_at, updated_at
+
+**Tipos de Presupuesto:**
+
+1. **Original**: Presupuesto base de la obra
+2. **Adicional**: Trabajos extra no contemplados inicialmente
+
+**Propósito de facturable:**
+
+- **TRUE**: Se cobra al cliente (trabajo adicional solicitado)
+- **FALSE**: Cortesía o corrección de error del técnico
+
+**ActividadObra**
+
+- Relaciones: id_presupuesto → PresupuestoObra, id_producto → Producto, id_tipo_actividad → TipoActividad
+- Información: nombre_actividad (descriptivo específico), descripcion
+- Financiero: cantidad, precio_unitario (puede ajustarse), precio_total (cantidad \* precio_unitario)
+- Cronograma: duracion_dias
+- Fechas Programadas: fecha_inicio_programada, fecha_fin_programada (solo días hábiles)
+- Fechas Reales: fecha_inicio_real, fecha_fin_real
+- Estado: estado (ENUM: no_iniciada/en_proceso/completada/pausada/cancelada)
+- Pago: incluida_en_corte → CortePago (NULL si no facturada aún)
+- Orden: orden_cronograma (para Gantt)
+- Timestamps: created_at, updated_at
+
+**Estados de Actividad:**
+
+1. **no_iniciada**: No se ha comenzado
+2. **en_proceso**: Se está trabajando, permite subir fotos
+3. **completada**: Terminada, con fotos de evidencia
+4. **pausada**: Temporalmente detenida
+5. **cancelada**: No se ejecutará
+
+**AnexoActividad** (Evidencias Fotográficas)
+
+- Relación: id_actividad → ActividadObra
+- Tipo: tipo_anexo (ENUM: foto/video/documento)
+- Archivo: nombre_archivo, url_archivo (Minio)
+- Información: descripcion (comentario del técnico)
+- Fechas: fecha_captura (metadata de archivo), fecha_subida
+- Auditoría: subido_por → User
+- Timestamp: created_at
+
+**Restricción importante:** Solo se pueden subir anexos si actividad está en estado 'en_proceso' o 'completada'
+
+**CortePago**
+
+- Identificación: id_corte, codigo_corte (CRT-XXX), numero_corte (1, 2, 3...)
+- Relaciones: id_obra → Obra, id_presupuesto → PresupuestoObra, id_item_factura → ItemFactura
+- Fecha: fecha_corte
+- Porcentajes: porcentaje_ejecutado (de este corte), porcentaje_acumulado (total hasta ahora)
+- Financiero: monto_corte
+- Resumen: cantidad_actividades, cantidad_anexos (fotos totales)
+- Estado: estado (ENUM: borrador/enviado/revision_cliente/aprobado/pagado/cancelado)
+- Fechas Estado: fecha_envio_cliente, fecha_aprobacion_cliente, fecha_pago
+- Notas: notas_tecnico (comentarios)
+- Auditoría: creado_por → User
+- Timestamps: created_at, updated_at
+
+**Estados de Corte:**
+
+1. **borrador**: Técnico creando el corte
+2. **enviado**: Enviado al cliente para revisión
+3. **revision_cliente**: Cliente revisando evidencias
+4. **aprobado**: Cliente aprobó, listo para pagar
+5. **pagado**: Pago recibido
+6. **cancelado**: Corte anulado
+
+**Cálculo Automático de Corte:**
+```
+
+Para cada tipo de actividad: % del corte = (actividades_completadas_del_tipo / total_actividades_del_tipo) \* %\_tipo_en_presupuesto
+
+Ejemplo: Electricidad representa 20% del presupuesto (20 actividades total) En este corte se completaron 10 actividades de Electricidad Aporte al corte: (10/20) \* 20% = 10% del proyecto total
+Esto lo autocalcula la app en dependencia de las actividades de un mismo tipo, pero se puede modificar
+
+Ejemplo:
+Electricidad representa 20% del presupuesto (20 actividades total)
+En este corte se completaron 10 actividades de Electricidad
+Aporte al corte: (10/20) \* 20% = 10% del proyecto total
+
+```
+
+---
+
+#### 💬 Chats y Comunicación
+
+**Chat**
+- Relaciones: id_proyecto → Proyecto (si es de proyecto), id_obra → Obra (si es de obra)
+- Tipo: tipo_chat (ENUM: general/entregable)
+- Entregable: id_entregable → Entregable (si es chat de entregable específico)
+- Información: titulo (para chats de entregable)
+- Estado: activo, archivado (se archiva al aprobar entregable), fecha_archivado
+- Timestamps: created_at, updated_at
+
+**Tipos de Chat:**
+1. **general**: Un chat por proyecto/obra para comunicación libre
+2. **entregable**: Chats específicos para discutir aprobaciones de entregables
+
+**Restricción:** Solo uno de (id_proyecto OR id_obra) debe tener valor
+
+**ParticipanteChat**
+- Relaciones: id_chat → Chat, id_usuario → User
+- Control: fecha_union, activo
+- Timestamp: created_at
+
+**Restricción:** Un usuario no puede estar duplicado en el mismo chat (índice único)
+
+**MensajeChat**
+- Relaciones: id_chat → Chat, id_remitente → User
+- Contenido: contenido (TEXT)
+- Tipo: tipo_mensaje (ENUM: texto/archivo/imagen/sistema)
+- Archivo: url_archivo (Minio), nombre_archivo (si aplica)
+- Lectura: leido (BOOLEAN), fecha_lectura
+- Fecha: fecha_envio
+- Edición: editado (BOOLEAN), fecha_edicion
+- Timestamp: created_at
+
+**Tipos de Mensaje:**
+1. **texto**: Mensaje normal de usuario
+2. **archivo**: Documento adjunto
+3. **imagen**: Imagen adjunta
+4. **sistema**: Mensajes automáticos (ej: "Cliente aprobó la zonificación")
+
+**Flujo de Chat de Entregable:**
+1. Técnico sube entregable con requiere_aprobacion=TRUE
+2. Sistema crea chat automáticamente
+3. Cliente y técnico son agregados como participantes
+4. Cliente puede escribir comentarios: "La cocina debería ser más grande"
+5. Técnico responde y trabaja en cambios
+6. Técnico sube nueva versión (version++)
+7. Ciclo se repite hasta aprobación
+8. Al aprobar: chat se archiva automáticamente
+
+---
+
+#### 💰 Pagos y Facturación
+
+**Factura**
+- Identificación: id_factura, codigo_factura (F-2025-XXXX)
+- Relaciones: id_proyecto → Proyecto (si es de proyecto), id_obra → Obra (si es de obra), id_cliente → User
+- Financiero: total_a_pagar, total_pagado, total_pendiente (calculado), porcentaje_pagado (calculado)
+- Estado: estado (ENUM: pendiente/parcialmente_pagado/pagado/vencido/cancelado)
+- Fecha: fecha_emision
+- Timestamps: created_at, updated_at
+
+**Restricción:** Solo uno de (id_proyecto OR id_obra) debe tener valor
+
+**Cálculo de Totales:**
+- total_pagado = SUMA(transacciones WHERE estado='completado')
+- total_pendiente = total_a_pagar - total_pagado
+- porcentaje_pagado = (total_pagado / total_a_pagar) * 100
+
+**ItemFactura** (Pagos Parciales)
+- Relación: id_factura → Factura
+- Identificación: numero_pago (1, 2, 3...)
+- Información: concepto (descripción), tipo_item (ENUM: pago_proyecto/corte_obra/presupuesto_obra/adicional)
+- Financiero: monto, porcentaje (% del total), monto_pagado
+- Fechas: fecha_programada (Opción A), fecha_limite, fecha_pago
+- Estado: estado (ENUM: programado/pendiente/pagado/vencido/cancelado)
+- Auditoría: configurado_por → User
+- Timestamps: created_at, updated_at
+
+**Estados de Item:**
+1. **programado**: Pago programado para fecha futura (Opción A)
+2. **pendiente**: Pago exigible ahora
+3. **pagado**: Pago completado
+4. **vencido**: Pasó fecha_limite sin pagar
+5. **cancelado**: Item cancelado
+
+**Opciones de Configuración de Pagos:**
+
+**Opción A - Programación Anticipada:**
+- Técnico define todos los pagos al inicio con fechas específicas
+- Sistema programa jobs de Quartz para enviar recordatorios
+- Items se crean con estado='programado'
+- En fecha programada: estado cambia a 'pendiente'
+
+**Opción B - On-Demand:**
+- Técnico crea pago cuando lo necesita (ej: al completar fase)
+- Item se crea con estado='pendiente' inmediatamente
+- Cliente notificado de inmediato
+
+**Regla de Negocio - Cantidad de Pagos:**
+- Si proyecto < $2,000: 2 pagos
+- Si proyecto >= $2,000: 3 pagos
+- Obras: cortes ilimitados según avance
+
+**TransaccionPago**
+- Identificación: id_transaccion, codigo_transaccion (PAY-2025-XXXX)
+- Relaciones: id_item_factura → ItemFactura, id_cliente → User
+- Financiero: monto, metodo_pago (ENUM: tarjeta_credito/tarjeta_debito/tienda_fisica/transferencia/otro)
+- Pasarela: referencia_externa (ID de Stripe/PayPal)
+- Estado: estado_transaccion (ENUM: pendiente/procesando/completado/fallido/reembolsado)
+- Error: mensaje_error (si falló)
+- Fecha: fecha_transaccion
+- Auditoría: procesado_por → User (si es tienda física, el cajero)
+- Metadata: metadata (JSON con detalles: últimos 4 dígitos, etc.)
+- Timestamps: created_at, updated_at
+
+**Flujo de Pago con Tarjeta:**
+1. Cliente selecciona pago pendiente
+2. Elige método: tarjeta guardada o nueva
+3. Si es nueva: Stripe tokeniza en frontend
+4. Backend recibe token, NO datos de tarjeta
+5. Backend llama a Stripe API
+6. Si exitoso: estado='completado', actualiza item_factura
+7. Si falla: estado='fallido', mensaje_error guardado
+
+**Flujo de Pago en Tienda:**
+1. Cliente va a tienda física
+2. Cajero busca factura por código o nombre de cliente
+3. Cajero registra pago con monto y método
+4. Sistema crea transacción con estado='completado' inmediato
+5. Genera recibo impreso
+
+**MetodoPagoGuardado** (Tarjetas Tokenizadas)
+- Relación: id_cliente → User
+- Tipo: tipo (ENUM: tarjeta_credito/tarjeta_debito)
+- Información: ultimos_4_digitos, marca_tarjeta (Visa, Mastercard, Amex), nombre_titular
+- Seguridad: token_pasarela (token de Stripe encriptado)
+- Expiración: mes_expiracion, ano_expiracion
+- Control: es_predeterminado, activo
+- Timestamps: created_at, updated_at
+
+**Seguridad PCI-DSS:**
+- NUNCA almacenamos número completo de tarjeta
+- Solo guardamos token de Stripe
+- Solo mostramos últimos 4 dígitos al cliente
+
+---
+
+#### 🔔 Notificaciones
+
+**Notificacion**
+- Relación: id_usuario_destino → User
+- Tipo: tipo_notificacion (ENUM: aprobacion_pendiente/mensaje_nuevo/pago_proximo/pago_vencido/pago_confirmado/fase_completada/corte_pago/cronograma_actualizado/documento_nuevo/sistema)
+- Contenido: titulo, mensaje
+- Visualización: icono (emoji), color (amarillo/verde/rojo)
+- Contexto: id_proyecto → Proyecto, id_obra → Obra
+- Acción: url_accion (deep link), boton_accion_texto (ej: "Ver y Aprobar")
+- Estado: leida (BOOLEAN), fecha_lectura
+- Push: enviada_push (BOOLEAN), fecha_envio
+- Timestamp: created_at
+
+**Tipos de Notificación:**
+1. **aprobacion_pendiente**: Nuevo entregable que requiere aprobación
+2. **mensaje_nuevo**: Mensaje nuevo en chat
+3. **pago_proximo**: Pago vence en X días
+4. **pago_vencido**: Pago pasó fecha límite
+5. **pago_confirmado**: Pago recibido exitosamente
+6. **fase_completada**: Fase de proyecto completada
+7. **corte_pago**: Nuevo corte de pago disponible (obras)
+8. **cronograma_actualizado**: Cambios en cronograma de obra
+9. **documento_nuevo**: Nuevo documento disponible
+10. **sistema**: Notificaciones administrativas
+
+---
+
+#### 📊 Auditoría
+
+**HistorialActividad**
+- Relación: id_usuario → User (quien ejecutó la acción)
+- Entidad: tipo_entidad (proyecto/obra/pago/fase/etc.), id_entidad (ID del registro)
+- Evento: tipo_evento (ENUM: hito/pago/aprobacion/archivo/mensaje/fase/corte/sistema/otro)
+- Acción: accion (crear/actualizar/aprobar/pagar/etc.), descripcion (texto legible)
+- Visualización: icono (para timeline)
+- Datos: metadata (JSON con detalles adicionales)
+- Fecha: timestamp
+- Timestamp: created_at
+
+**Propósito:** Log completo de eventos para timeline del cliente y auditoría del sistema
+
+---
+
+### 🏗️ Arquitectura y Patrones Requeridos
+
+#### Stack Tecnológico:
+
+**Backend:**
+- **.NET 8** (o versión más reciente estable)
+- **ASP.NET Core Web API** con Controllers MVC tradicionales (NO Minimal APIs)
+- **Entity Framework Core** con SQL Server
+- **C# 12** con últimas convenciones
+
+**Autenticación y Seguridad:**
+- **JWT** para autenticación
+- Claims: UserId, Email, Role, TiendaConceptoId
+- Refresh Tokens (opcional pero recomendado)
+- Token expiration: 24 horas
+
+**Almacenamiento de Archivos:**
+- **Minio** (S3-compatible)
+- Buckets: solicitudes, entregables, anexos-actividades, recibos
+- URLs firmadas con expiración para seguridad
+
+**Mensajería:**
+- **MassTransit** con RabbitMQ
+- Event-driven architecture
+- Domain Events asíncronos
+
+**Trabajos Programados:**
+- **Quartz.NET**
+- Jobs periódicos (diarios, semanales, mensuales)
+
+**Tiempo Real:**
+- **SignalR**
+- Notificaciones push en tiempo real
+- Chat en tiempo real
+- Actualización de progreso
+
+**Pagos:**
+- **Stripe** (o PayPal) - implementación abstracta
+- Tokenización de tarjetas
+- Webhooks para estados asíncronos
+
+**Logging:**
+- **Serilog**
+- Structured logging
+- Sinks: Console, File, Elasticsearch (opcional)
+
+**Resiliencia:**
+- **Polly**
+- Retry policies
+- Circuit breakers
+- Timeout policies
+
+**Otros:**
+- **SixLabors.ImageSharp** para procesamiento de imágenes
+- **PdfSharp** o **QuestPDF** para generación de PDFs
+
+**NO usar:**
+- Minimal APIs
+- FastEndpoints
+- Repository Pattern SOLO si aporta valor real (justificar)
+
+---
+
+#### Patrones Arquitectónicos:
+
+#### 1. **Clean Architecture**
+
+**Capas:**
+
+**🔵 Domain Layer (Capa de Dominio):**
+- **Responsabilidad:** Lógica de negocio pura, independiente de tecnología
+- **Contenido:**
+  - Entidades ricas (Proyecto, Obra, Solicitud con comportamiento)
+  - Value Objects (Money, DateRange, Address)
+  - Domain Events (SolicitudAprobadaEvent, EntregableAprobadoEvent)
+  - Enums de dominio (EstadoSolicitud, EstadoProyecto)
+  - Interfaces de repositorio (si aplica)
+  - Domain Exceptions (BusinessRuleException)
+- **Regla:** NO depende de ninguna otra capa
+- **Ejemplo de regla de negocio:**
+  - Un proyecto no puede avanzar a la siguiente fase si la actual no está completada
+  - Una obra no puede generar corte de pago si no hay actividades completadas
+
+**🟢 Application Layer (Capa de Aplicación):**
+- **Responsabilidad:** Orquestar casos de uso, coordinar flujo de datos
+- **Contenido:**
+  - Commands (CreateSolicitudCommand, ApproveEntregableCommand)
+  - Queries (GetProyectoByIdQuery, GetSolicitudesByClienteQuery)
+  - Handlers de MediatR
+  - DTOs (Data Transfer Objects)
+  - Validators de FluentValidation
+  - Behaviors de MediatR (Logging, Validation, Transaction)
+  - Interfaces de servicios (IFileStorageService, INotificationService, IPaymentGatewayService)
+  - Mappers (AutoMapper profiles)
+  - Result<T> pattern
+- **Regla:** Depende SOLO de Domain, NO de Infrastructure
+- **Ejemplo:** CreateProyectoCommandHandler obtiene Solicitud del dominio, crea Proyecto, inicializa fases, publica evento
+
+**🟡 Infrastructure Layer (Capa de Infraestructura):**
+- **Responsabilidad:** Implementaciones concretas de persistencia y servicios externos
+- **Contenido:**
+  - DbContext de Entity Framework
+  - Configuraciones Fluent API de entidades
+  - Migrations
+  - Seeders (SUPERADMIN, datos maestros)
+  - Implementaciones de servicios:
+    - MinioFileStorageService
+    - FirebaseNotificationService
+    - StripePaymentGatewayService
+    - TiendaConceptoApiService
+  - Consumers de MassTransit
+  - Jobs de Quartz.NET
+- **Regla:** Depende de Domain y Application
+- **Ejemplo:** MinioFileStorageService implementa IFileStorageService definida en Application
+
+**🔴 Presentation/API Layer (Capa de Presentación):**
+- **Responsabilidad:** Punto de entrada HTTP, Controllers, Middleware
+- **Contenido:**
+  - Controllers tradicionales MVC
+  - SignalR Hubs
+  - Middleware (ExceptionHandling, RequestLogging)
+  - Filters (ValidateModelState)
+  - Extensions (ServiceCollectionExtensions)
+  - Program.cs (configuración startup)
+- **Regla:** Depende de Application, configura Infrastructure
+- **Ejemplo:** ProyectosController recibe request, invoca MediatR command/query, retorna response
+
+**Flujo de Dependencias:**
+```
+
+API → Application → Domain
+↑
+Infrastructure
+
+````
+
+**Regla de Dependencia:** Las capas internas NO conocen las externas. Domain es el centro, todo apunta hacia él.
+
+---
+
+#### 2. **CQRS (Command Query Responsibility Segregation)**
+
+**Principio:** Separación estricta entre operaciones de escritura (Commands) y lectura (Queries)
+
+**Commands (Escritura):**
+- Modifican el estado del sistema
+- Retornan Result<T> (éxito/fallo)
+- Validados con FluentValidation
+- Pueden publicar Domain Events
+- Ejecutados en transacciones
+
+**Ejemplo:**
+```csharp
+public record CreateSolicitudCommand : IRequest<Result<int>>
+{
+    public int IdCliente { get; init; }
+    public string TipoServicio { get; init; }
+    public string Descripcion { get; init; }
+    // ... más propiedades
+}
+````
+
+**Queries (Lectura):**
+
+- NO modifican estado
+- Retornan DTOs
+- Optimizadas para lectura (pueden usar proyecciones)
+- NO validación compleja (solo parámetros)
+
+**Ejemplo:**
+
+```csharp
+public record GetProyectoByIdQuery(int IdProyecto) : IRequest<Result<ProyectoDetailDto>>;
+```
+
+**Ventajas:**
+
+- Escalabilidad independiente de lectura/escritura
+- Modelos optimizados para cada operación
+- Código más limpio y mantenible
+
+**Cuándo NO usar:**
+
+- CRUD muy simples sin lógica
+- Proyectos con pocos casos de uso
+
+**Implementación con MediatR:**
+
+- IRequest<TResponse> para Commands y Queries
+- IRequestHandler<TRequest, TResponse> para Handlers
+- Pipeline behaviors para cross-cutting concerns
+
+---
+
+#### 3. **DDD (Domain-Driven Design)**
+
+**Entidades Ricas (NO Anémicas):**
+
+```csharp
+public class Proyecto
+{
+    // NO solo propiedades, TAMBIÉN comportamiento
+    public void CambiarAFaseSiguiente(ProyectoFase nuevaFase)
+    {
+        // Validación de regla de negocio
+        if (!FaseActual.EstaCompletada())
+            throw new BusinessRuleException("Fase actual no completada");
+
+        FaseActualId = nuevaFase.Id;
+        // Publicar Domain Event
+        AddDomainEvent(new FaseCambiadaEvent(this.Id, nuevaFase.Id));
+    }
+}
+```
+
+**Value Objects:**
+
+```csharp
+public record Money(decimal Amount, string Currency)
+{
+    public static Money FromUSD(decimal amount) => new(amount, "USD");
+
+    public Money Add(Money other)
+    {
+        if (Currency != other.Currency)
+            throw new InvalidOperationException("Currency mismatch");
+        return new Money(Amount + other.Amount, Currency);
+    }
+}
+```
+
+**Agregados:**
+
+- **Proyecto** es raíz de agregado que gestiona sus ProyectoFases y ProyectoSubfases
+- **Obra** es raíz de agregado que gestiona sus Actividades y Cortes
+- Solo la raíz es accesible directamente desde fuera
+
+**Domain Events:**
+
+```csharp
+public record SolicitudAprobadaEvent(int SolicitudId, string TipoServicio) : IDomainEvent;
+```
+
+**Reglas de Negocio en el Dominio:**
+
+- Proyecto.CambiarAFaseSiguiente() valida que fase anterior esté completa
+- Obra.GenerarCorte() valida que haya actividades completadas sin corte previo
+- Entregable.Aprobar() valida que estado actual permita aprobación
+
+---
+
+#### 4. **Event-Driven Architecture con MassTransit**
+
+**Publicación de Eventos:**
+
+```csharp
+// En el Handler
+await _publishEndpoint.Publish(new SolicitudAprobadaEvent(solicitud.Id, solicitud.TipoServicio));
+```
+
+**Consumers (Suscriptores):**
+
+```csharp
+public class SolicitudAprobadaConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        var evento = context.Message;
+        // Crear proyecto o obra según tipo
+        if (evento.TipoServicio == "proyecto")
+            await _mediator.Send(new CreateProyectoCommand { SolicitudId = evento.SolicitudId });
+    }
+}
+```
+
+**Ventajas:**
+
+- Desacoplamiento total entre componentes
+- Procesamiento asíncrono de tareas pesadas
+- Escalabilidad horizontal de consumers
+- Resiliencia (retry automático)
+
+**Patrón Saga (para flujos complejos):**
+
+```
+SolicitudAprobada → CreateProyecto → CreateChat → CreateFactura → SendNotification
+```
+
+---
+
+#### 5. **Result Pattern (Manejo de Errores)**
+
+**NO usar excepciones para flujo de negocio**
+
+```csharp
+public class Result<T>
+{
+    public bool IsSuccess { get; }
+    public T Value { get; }
+    public Error Error { get; }
+
+    public static Result<T> Success(T value) => new(true, value, null);
+    public static Result<T> Failure(Error error) => new(false, default, error);
+}
+
+public record Error(string Code, string Message);
+```
+
+**Uso:**
+
+```csharp
+var result = await _mediator.Send(new CreateProyectoCommand { ... });
+
+if (result.IsSuccess)
+    return Ok(result.Value);
+else
+    return BadRequest(result.Error);
+```
+
+**Alternativa:** ErrorOr library de Amichai Mantinband
+
+---
+
+### 📚 Librerías y Versiones
+
+```xml
+<!-- Paquetes NuGet necesarios -->
+
+<!-- Core -->
+<PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.0" />
+<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" />
+<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.0" />
+
+<!-- CQRS y Mediator -->
+<PackageReference Include="MediatR" Version="12.2.0" />
+
+<!-- Validación -->
+<PackageReference Include="FluentValidation.AspNetCore" Version="11.3.0" />
+
+<!-- Mapeo -->
+<PackageReference Include="AutoMapper.Extensions.Microsoft.DependencyInjection" Version="12.0.1" />
+<!-- Alternativa más rápida: <PackageReference Include="Mapster" Version="7.4.0" /> -->
+
+<!-- Mensajería -->
+<PackageReference Include="MassTransit.RabbitMQ" Version="8.1.3" />
+<PackageReference Include="MassTransit.Extensions.DependencyInjection" Version="7.3.1" />
+
+<!-- Trabajos Programados -->
+<PackageReference Include="Quartz" Version="3.8.0" />
+<PackageReference Include="Quartz.Extensions.Hosting" Version="3.8.0" />
+
+<!-- Almacenamiento de Archivos -->
+<PackageReference Include="Minio" Version="6.0.1" />
+
+<!-- Tiempo Real -->
+<PackageReference Include="Microsoft.AspNetCore.SignalR" Version="1.1.0" />
+
+<!-- Autenticación -->
+<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.0" />
+<PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.0.0" />
+
+<!-- Pagos -->
+<PackageReference Include="Stripe.net" Version="43.0.0" />
+<!-- Alternativa: <PackageReference Include="PayPalCheckoutSdk" Version="1.0.4" /> -->
+
+<!-- Logging -->
+<PackageReference Include="Serilog.AspNetCore" Version="8.0.0" />
+<PackageReference Include="Serilog.Sinks.Console" Version="5.0.0" />
+<PackageReference Include="Serilog.Sinks.File" Version="5.0.0" />
+<!-- Opcional: <PackageReference Include="Serilog.Sinks.Elasticsearch" Version="9.0.0" /> -->
+
+<!-- Resiliencia -->
+<PackageReference Include="Polly" Version="8.2.0" />
+<PackageReference Include="Polly.Extensions.Http" Version="3.0.0" />
+
+<!-- Procesamiento de Imágenes -->
+<PackageReference Include="SixLabors.ImageSharp" Version="3.1.0" />
+
+<!-- Generación de PDFs -->
+<PackageReference Include="QuestPDF" Version="2023.12.0" />
+<!-- Alternativa: <PackageReference Include="PdfSharpCore" Version="1.3.65" /> -->
+
+<!-- Documentación API -->
+<PackageReference Include="Swashbuckle.AspNetCore" Version="6.5.0" />
+
+<!-- Testing (opcional) -->
+<PackageReference Include="xunit" Version="2.6.1" />
+<PackageReference Include="FluentAssertions" Version="6.12.0" />
+<PackageReference Include="Moq" Version="4.20.69" />
+```
+
+---
+
+### 📦 Estructura de Solución Completa
+
+```
+DConceptos.sln
+│
+├── src/
+│   │
+│   ├── 1. Core/
+│   │   │
+│   │   ├── DConceptos.Domain/                    # 🔵 CAPA DE DOMINIO
+│   │   │   │
+│   │   │   ├── Common/
+│   │   │   │   ├── BaseEntity.cs                 # Clase base con Id, timestamps
+│   │   │   │   ├── IAggregateRoot.cs             # Interface de raíz de agregado
+│   │   │   │   └── IDomainEvent.cs               # Interface de eventos de dominio
+│   │   │   │
+│   │   │   ├── Entities/
+│   │   │   │   │
+│   │   │   │   ├── Users/
+│   │   │   │   │   └── User.cs                # Entidad User con comportamiento
+│   │   │   │   │
+│   │   │   │   ├── Solicitudes/
+│   │   │   │   │   ├── Solicitud.cs              # Entidad rica con métodos de negocio
+│   │   │   │   │   └── SolicitudArchivo.cs
+│   │   │   │   │
+│   │   │   │   ├── Proyectos/
+│   │   │   │   │   ├── Proyecto.cs               # Raíz de agregado
+│   │   │   │   │   ├── FasePlantilla.cs          # Datos maestros
+│   │   │   │   │   ├── SubfasePlantilla.cs       # Datos maestros
+│   │   │   │   │   ├── ProyectoFase.cs           # Parte del agregado Proyecto
+│   │   │   │   │   ├── ProyectoSubfase.cs        # Parte del agregado Proyecto
+│   │   │   │   │   └── Entregable.cs
+│   │   │   │   │
+│   │   │   │   ├── Obras/
+│   │   │   │   │   ├── Obra.cs                   # Raíz de agregado
+│   │   │   │   │   ├── TipoActividad.cs          # Datos maestros
+│   │   │   │   │   ├── Producto.cs               # Catálogo (datos maestros)
+│   │   │   │   │   ├── PresupuestoObra.cs
+│   │   │   │   │   ├── ActividadObra.cs          # Parte del agregado Obra
+│   │   │   │   │   ├── AnexoActividad.cs
+│   │   │   │   │   └── CortePago.cs
+│   │   │   │   │
+│   │   │   │   ├── Chats/
+│   │   │   │   │   ├── Chat.cs
+│   │   │   │   │   ├── ParticipanteChat.cs
+│   │   │   │   │   └── MensajeChat.cs
+│   │   │   │   │
+│   │   │   │   ├── Pagos/
+│   │   │   │   │   ├── Factura.cs
+│   │   │   │   │   ├── ItemFactura.cs
+│   │   │   │   │   ├── TransaccionPago.cs
+│   │   │   │   │   └── MetodoPagoGuardado.cs
+│   │   │   │   │
+│   │   │   │   ├── Notificaciones/
+│   │   │   │   │   └── Notificacion.cs
+│   │   │   │   │
+│   │   │   │   └── Auditoria/
+│   │   │   │       └── HistorialActividad.cs
+│   │   │   │
+│   │   │   ├── ValueObjects/
+│   │   │   │   ├── Money.cs                      # Value Object para montos
+│   │   │   │   ├── DateRange.cs                  # Rangos de fechas
+│   │   │   │   └── Address.cs                    # Dirección como VO
+│   │   │   │
+│   │   │   ├── Enums/
+│   │   │   │   ├── EstadoSolicitud.cs
+│   │   │   │   ├── EstadoProyecto.cs
+│   │   │   │   ├── EstadoObra.cs
+│   │   │   │   ├── RolUser.cs
+│   │   │   │   ├── MetodoPago.cs
+│   │   │   │   ├── TipoNotificacion.cs
+│   │   │   │   └── EstadoAprobacion.cs
+│   │   │   │
+│   │   │   ├── Events/
+│   │   │   │   ├── Solicitudes/
+│   │   │   │   │   ├── SolicitudCreadaEvent.cs
+│   │   │   │   │   ├── SolicitudAprobadaEvent.cs
+│   │   │   │   │   └── SolicitudRechazadaEvent.cs
+│   │   │   │   ├── Proyectos/
+│   │   │   │   │   ├── ProyectoCreadoEvent.cs
+│   │   │   │   │   ├── FaseCompletadaEvent.cs
+│   │   │   │   │   └── ProyectoCompletadoEvent.cs
+│   │   │   │   ├── Entregables/
+│   │   │   │   │   ├── EntregableSubidoEvent.cs
+│   │   │   │   │   ├── EntregableAprobadoEvent.cs
+│   │   │   │   │   └── EntregableRechazadoEvent.cs
+│   │   │   │   ├── Obras/
+│   │   │   │   │   ├── ObraCreadaEvent.cs
+│   │   │   │   │   ├── PresupuestoAprobadoEvent.cs
+│   │   │   │   │   ├── ActividadCompletadaEvent.cs
+│   │   │   │   │   └── CortePagoGeneradoEvent.cs
+│   │   │   │   ├── Pagos/
+│   │   │   │   │   ├── PagoRecibidoEvent.cs
+│   │   │   │   │   └── PagoVencidoEvent.cs
+│   │   │   │   └── Chats/
+│   │   │   │       └── MensajeEnviadoEvent.cs
+│   │   │   │
+│   │   │   ├── Interfaces/
+│   │   │   │   └── IRepository.cs                # Solo si aporta valor (justificar)
+│   │   │   │
+│   │   │   └── Exceptions/
+│   │   │       ├── DomainException.cs            # Excepción base de dominio
+│   │   │       ├── BusinessRuleException.cs      # Violación de regla de negocio
+│   │   │       └── EntityNotFoundException.cs
+│   │   │
+│   │   │
+│   │   └── DConceptos.Application/               # 🟢 CAPA DE APLICACIÓN
+│   │       │
+│   │       ├── Common/
+│   │       │   │
+│   │       │   ├── Behaviors/
+│   │       │   │   ├── ValidationBehavior.cs     # Pipeline: valida con FluentValidation
+│   │       │   │   ├── LoggingBehavior.cs        # Pipeline: log de requests
+│   │       │   │   ├── PerformanceBehavior.cs    # Pipeline: mide tiempos
+│   │       │   │   └── TransactionBehavior.cs    # Pipeline: maneja transacciones
+│   │       │   │
+│   │       │   ├── Interfaces/
+│   │       │   │   ├── IApplicationDbContext.cs  # Interface del DbContext
+│   │       │   │   ├── IFileStorageService.cs    # Interface para Minio
+│   │       │   │   ├── INotificationService.cs   # Interface para notificaciones
+│   │       │   │   ├── IPaymentGatewayService.cs # Interface para Stripe
+│   │       │   │   ├── IEmailService.cs
+│   │       │   │   └── ICurrentUserService.cs    # User actual del token
+│   │       │   │
+│   │       │   ├── Mappings/
+│   │       │   │   └── MappingProfile.cs         # Perfiles de AutoMapper
+│   │       │   │
+│   │       │   ├── Models/
+│   │       │   │   ├── Result.cs                 # Result<T> pattern
+│   │       │   │   ├── Error.cs
+│   │       │   │   ├── PagedList.cs              # Paginación
+│   │       │   │   └── PaginationParams.cs
+│   │       │   │
+│   │       │   └── Extensions/
+│   │       │       └── QueryableExtensions.cs    # Extensiones para queries
+│   │       │
+│   │       ├── Features/                          # Organizado por feature (Vertical Slice)
+│   │       │   │
+│   │       │   ├── Users/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── RegisterUser/
+│   │       │   │   │   │   ├── RegisterUserCommand.cs
+│   │       │   │   │   │   ├── RegisterUserCommandHandler.cs
+│   │       │   │   │   │   └── RegisterUserCommandValidator.cs
+│   │       │   │   │   ├── UpdatePerfil/
+│   │       │   │   │   │   ├── UpdatePerfilCommand.cs
+│   │       │   │   │   │   ├── UpdatePerfilCommandHandler.cs
+│   │       │   │   │   │   └── UpdatePerfilCommandValidator.cs
+│   │       │   │   │   ├── ChangePassword/
+│   │       │   │   │   │   ├── ChangePasswordCommand.cs
+│   │       │   │   │   │   ├── ChangePasswordCommandHandler.cs
+│   │       │   │   │   │   └── ChangePasswordCommandValidator.cs
+│   │       │   │   │   └── RecoverPassword/
+│   │       │   │   │       ├── RecoverPasswordCommand.cs
+│   │       │   │   │       ├── RecoverPasswordCommandHandler.cs
+│   │       │   │   │       └── RecoverPasswordCommandValidator.cs
+│   │       │   │   └── Queries/
+│   │       │   │       ├── Login/
+│   │       │   │       │   ├── LoginQuery.cs
+│   │       │   │       │   ├── LoginQueryHandler.cs
+│   │       │   │       │   └── LoginQueryValidator.cs
+│   │       │   │       └── GetUserById/
+│   │       │   │           ├── GetUserByIdQuery.cs
+│   │       │   │           └── GetUserByIdQueryHandler.cs
+│   │       │   │
+│   │       │   ├── Solicitudes/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── CreateSolicitud/
+│   │       │   │   │   │   ├── CreateSolicitudCommand.cs
+│   │       │   │   │   │   ├── CreateSolicitudCommandHandler.cs
+│   │       │   │   │   │   └── CreateSolicitudCommandValidator.cs
+│   │       │   │   │   ├── AsignarTecnico/
+│   │       │   │   │   ├── RegistrarVisita/
+│   │       │   │   │   ├── UpdateCotizacionTecnico/
+│   │       │   │   │   ├── ApproveSolicitud/
+│   │       │   │   │   ├── RejectSolicitud/
+│   │       │   │   │   ├── ConvertirSolicitud/
+│   │       │   │   │   └── UploadArchivoSolicitud/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetSolicitudesByCliente/
+│   │       │   │       ├── GetSolicitudesAsignadas/
+│   │       │   │       ├── GetSolicitudById/
+│   │       │   │       └── CalcularCotizacionAutomatica/
+│   │       │   │
+│   │       │   ├── Proyectos/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── CreateProyecto/
+│   │       │   │   │   ├── InicializarFases/
+│   │       │   │   │   ├── UpdateEstadoProyecto/
+│   │       │   │   │   ├── CambiarFaseActual/
+│   │       │   │   │   ├── UpdateEstadoFase/
+│   │       │   │   │   ├── UpdateEstadoSubfase/
+│   │       │   │   │   ├── MakeFaseVisible/
+│   │       │   │   │   └── ArchiveProyecto/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetProyectoById/
+│   │       │   │       ├── GetProyectosByCliente/
+│   │       │   │       ├── GetProyectosAsignados/
+│   │       │   │       ├── GetTimelineProyecto/
+│   │       │   │       └── GetFasesByProyecto/
+│   │       │   │
+│   │       │   ├── Entregables/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── UploadEntregable/
+│   │       │   │   │   ├── ApproveEntregable/
+│   │       │   │   │   ├── RejectEntregable/
+│   │       │   │   │   ├── SolicitarCambios/
+│   │       │   │   │   └── UploadNuevaVersion/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetEntregablesBySubfase/
+│   │       │   │       ├── GetEntregablesPendientes/
+│   │       │   │       └── GetHistorialVersiones/
+│   │       │   │
+│   │       │   ├── Chats/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── CreateChatGeneral/
+│   │       │   │   │   ├── CreateChatEntregable/
+│   │       │   │   │   ├── SendMensajeTexto/
+│   │       │   │   │   ├── SendMensajeArchivo/
+│   │       │   │   │   ├── MarkMensajesLeidos/
+│   │       │   │   │   └── ArchiveChat/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetChatsByProyecto/
+│   │       │   │       ├── GetMensajesByChat/
+│   │       │   │       ├── GetCantidadNoLeidos/
+│   │       │   │       └── ExportarHistorialChat/
+│   │       │   │
+│   │       │   ├── Pagos/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── CreateFactura/
+│   │       │   │   │   ├── ConfigurarPagos/
+│   │       │   │   │   ├── CreatePagoOnDemand/
+│   │       │   │   │   ├── ProcessPago/
+│   │       │   │   │   ├── RegistrarPagoTienda/
+│   │       │   │   │   ├── GuardarMetodoPago/
+│   │       │   │   │   └── EliminarMetodoPago/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetFacturaByProyecto/
+│   │       │   │       ├── GetPagosPendientes/
+│   │       │   │       ├── GetPagosProximosVencer/
+│   │       │   │       ├── GetMetodosPagoGuardados/
+│   │       │   │       └── GenerarReciboPago/
+│   │       │   │
+│   │       │   ├── Obras/
+│   │       │   │   ├── Commands/
+│   │       │   │   │   ├── CreateObra/
+│   │       │   │   │   ├── RegistrarPagoPresupuesto/
+│   │       │   │   │   ├── ApprovePresupuesto/
+│   │       │   │   │   ├── RejectPresupuesto/
+│   │       │   │   │   ├── CreatePresupuestoOriginal/
+│   │       │   │   │   ├── CreatePresupuestoAdicional/
+│   │       │   │   │   ├── CreateActividad/
+│   │       │   │   │   ├── UpdateEstadoActividad/
+│   │       │   │   │   ├── UploadAnexoActividad/
+│   │       │   │   │   ├── GenerarCronogramaGantt/
+│   │       │   │   │   ├── CreateCortePago/
+│   │       │   │   │   └── ApproveCorte/
+│   │       │   │   └── Queries/
+│   │       │   │       ├── GetObraById/
+│   │       │   │       ├── GetObrasByCliente/
+│   │       │   │       ├── GetObrasAsignadas/
+│   │       │   │       ├── GetPresupuestosByObra/
+│   │       │   │       ├── GetActividadesByPresupuesto/
+│   │       │   │       ├── GetActividadesCompletadasSinCorte/
+│   │       │   │       ├── GetCortesByObra/
+│   │       │   │       ├── GetDetalleCorte/
+│   │       │   │       └── GetTimelineObra/
+│   │       │   │
+│   │       │   └── Notificaciones/
+│   │       │       ├── Commands/
+│   │       │       │   ├── CreateNotificacion/
+│   │       │       │   ├── SendPushNotification/
+│   │       │       │   ├── MarkNotificacionLeida/
+│   │       │       │   ├── MarkAllAsRead/
+│   │       │       │   └── DeleteNotificacion/
+│   │       │       └── Queries/
+│   │       │           ├── GetNotificacionesByUser/
+│   │       │           ├── GetCantidadNoLeidas/
+��   │       │           └── FilterNotificaciones/
+│   │       │
+│   │       └── DTOs/
+│   │           ├── Users/
+│   │           │   ├── UserDto.cs
+│   │           │   ├── LoginResponseDto.cs
+│   │           │   └── PerfilDto.cs
+│   │           ├── Solicitudes/
+│   │           │   ├── SolicitudDto.cs
+│   │           │   ├── SolicitudDetailDto.cs
+│   │           │   └── CotizacionDto.cs
+│   │           ├── Proyectos/
+│   │           │   ├── ProyectoDto.cs
+│   │           │   ├── ProyectoDetailDto.cs
+│   │           │   ├── FaseDto.cs
+│   │           │   └── TimelineEventDto.cs
+│   │           ├── Entregables/
+│   │           │   ├── EntregableDto.cs
+│   │           │   └── VersionDto.cs
+│   │           ├── Chats/
+│   │           │   ├── ChatDto.cs
+│   │           │   └── MensajeDto.cs
+│   │           ├── Pagos/
+│   │           │   ├── FacturaDto.cs
+│   │           │   ├── ItemFacturaDto.cs
+│   │           │   ├── TransaccionDto.cs
+│   │           │   └── MetodoPagoDto.cs
+│   │           ├── Obras/
+│   │           │   ├── ObraDto.cs
+│   │           │   ├── PresupuestoDto.cs
+│   │           │   ├── ActividadDto.cs
+│   │           │   ├── CorteDto.cs
+│   │           │   └── AnexoDto.cs
+│   │           └── Notificaciones/
+│   │               └── NotificacionDto.cs
+│   │
+│   ├── 2. Infrastructure/
+│   │   │
+│   │   └── DConceptos.Infrastructure/             # 🟡 CAPA DE INFRAESTRUCTURA
+│   │       │
+│   │       ├── Persistence/
+│   │       │   ├── ApplicationDbContext.cs        # DbContext principal
+│   │       │   │
+│   │       │   ├── Configurations/                # Fluent API configurations
+│   │       │   │   ├── UserConfiguration.cs
+│   │       │   │   ├── SolicitudConfiguration.cs
+│   │       │   │   ├── ProyectoConfiguration.cs
+│   │       │   │   ├── FasePlantillaConfiguration.cs
+│   │       │   │   ├── ObraConfiguration.cs
+│   │       │   │   ├── PresupuestoObraConfiguration.cs
+│   │       │   │   ├── ChatConfiguration.cs
+│   │       │   │   ├── FacturaConfiguration.cs
+│   │       │   │   └── NotificacionConfiguration.cs
+│   │       │   │
+│   │       │   ├── Migrations/                    # Migrations de EF Core
+│   │       │   │   └── [Archivos generados automáticamente]
+│   │       │   │
+│   │       │   ├── Seeders/
+│   │       │   │   ├── DataSeeder.cs              # Seeder principal
+│   │       │   │   ├── SuperAdminSeeder.cs        # Crear SUPERADMIN
+│   │       │   │   ├── FasesPlantillaSeeder.cs    # Fases maestras
+│   │       │   │   ├── TiposActividadSeeder.cs    # Tipos de actividad
+│   │       │   │   └── ProductosSeeder.cs         # Importar Excel de productos
+│   │       │   │
+│   │       │   └── Interceptors/
+│   │       │       └── AuditableEntityInterceptor.cs  # Actualizar timestamps
+│   │       │
+│   │       ├── Services/
+│   │       │   │
+│   │       │   ├── FileStorage/
+│   │       │   │   └── MinioFileStorageService.cs # Implementación de IFileStorageService
+│   │       │   │
+│   │       │   ├── Notifications/
+│   │       │   │   ├── FirebaseNotificationService.cs  # Push notifications
+│   │       │   │   └── SignalRNotificationService.cs   # Notificaciones tiempo real
+│   │       │   │
+│   │       │   ├── Payments/
+│   │       │   │   └── StripePaymentGatewayService.cs  # Implementación de IPaymentGatewayService
+│   │       │   │
+│   │       │   ├── Email/
+│   │       │   │   └── SmtpEmailService.cs
+│   │       │   │
+│   │       │   ├── ExternalApis/
+│   │       │   │   └── TiendaConceptoApiService.cs     # Sincronización con web externa
+│   │       │   │
+│   │       │   └── Identity/
+│   │       │       ├── JwtTokenService.cs
+│   │       │       └── CurrentUserService.cs
+│   │       │
+│   │       ├── Messaging/                          # MassTransit
+│   │       │   │
+│   │       │   ├── Consumers/
+│   │       │   │   ├── Solicitudes/
+│   │       │   │   │   ├── SolicitudAprobadaConsumer.cs
+│   │       │   │   │   └── SolicitudCreadaConsumer.cs
+│   │       │   │   ├── Proyectos/
+│   │       │   │   │   ├── ProyectoCreadoConsumer.cs
+│   │       │   │   │   ├── FaseCompletadaConsumer.cs
+│   │       │   │   │   └── ProyectoCompletadoConsumer.cs
+│   │       │   │   ├── Entregables/
+│   │       │   │   │   ├── EntregableSubidoConsumer.cs        # Procesar imagen
+│   │       │   │   │   ├── EntregableAprobadoConsumer.cs
+│   │       │   │   │   └── EntregableRechazadoConsumer.cs
+│   │       │   │   ├── Obras/
+│   │       │   │   │   ├── ObraCreadaConsumer.cs
+│   │       │   │   │   ├── PresupuestoAprobadoConsumer.cs
+│   │       │   │   │   └── CortePagoGeneradoConsumer.cs       # Generar PDF
+│   │       │   │   ├── Pagos/
+│   │       │   │   │   ├── PagoRecibidoConsumer.cs
+│   │       │   │   │   └── PagoVencidoConsumer.cs
+│   │       │   │   └── Chats/
+│   │       │   │       └── MensajeEnviadoConsumer.cs
+│   │       │   │
+│   │       │   └── Publishers/
+│   │       │       └── DomainEventPublisher.cs     # Publica eventos de dominio
+│   │       │
+│   │       └── BackgroundJobs/                     # Quartz.NET
+│   │           ├── MarkVencidoPagosJob.cs          # F071-BE Diario 2 AM
+│   │           ├── SendPaymentRemindersJob.cs      # F065-BE Diario 8 AM
+│   │           ├── GenerateWeeklyReportsJob.cs     # Lunes 6 AM
+│   │           ├── AutoArchiveCompletedProjectsJob.cs  # Mensual
+│   │           └── VerifyMinioIntegrityJob.cs      # Cada 30 min
+│   │
+│   └── 3. Presentation/
+│       │
+│       └── DConceptos.API/                         # 🔴 CAPA DE PRESENTACIÓN
+│           │
+│           ├── Controllers/
+│           │   ├── UsersController.cs           # Endpoints de usuarios F001-F009
+│           │   ├── SolicitudesController.cs        # Endpoints de solicitudes F010-F020
+│           │   ├── ProyectosController.cs          # Endpoints de proyectos F021-F033
+│           │   ├── EntregablesController.cs        # Endpoints de entregables F034-F044
+│           │   ├── ChatsController.cs              # Endpoints de chats F045-F057
+│           │   ├── PagosController.cs              # Endpoints de pagos F058-F075
+│           │   ├── ObrasController.cs              # Endpoints de obras (todas las F de obras)
+│           │   ├── NotificacionesController.cs     # Endpoints de notificaciones F125-F140
+│           │   └── ArchivosController.cs           # Endpoints de archivos F141-F149
+│           │
+│           ├── Hubs/                               # SignalR
+│           │   ├── NotificationHub.cs              # Hub de notificaciones
+│           │   ├── ChatHub.cs                      # Hub de chat en tiempo real
+│           │   └── ProgressHub.cs                  # Hub de progreso de obras
+│           │
+│           ├── Middleware/
+│           │   ├── ExceptionHandlingMiddleware.cs  # Manejo global de excepciones
+│           │   └── RequestLoggingMiddleware.cs     # Logging de requests
+│           │
+│           ├── Filters/
+│           │   ├── ValidateModelStateFilter.cs     # Validación automática de ModelState
+│           │   └── ApiExceptionFilter.cs
+│           │
+│           ├── Extensions/
+│           │   ├── ServiceCollectionExtensions.cs  # Registro de servicios
+│           │   └── WebApplicationExtensions.cs     # Configuración de middleware
+│           │
+│           ├── appsettings.json                    # Configuración general
+│           ├── appsettings.Development.json        # Configuración de desarrollo
+│           ├── appsettings.Production.json         # Configuración de producción
+│           │
+│           └── Program.cs                          # Entry point y configuración startup
+│
+│
+└── tests/                                          # Tests (opcional)
+    ├── DConceptos.Domain.Tests/
+    │   ├── Entities/
+    │   │   ├── ProyectoTests.cs
+    │   │   └── ObraTests.cs
+    │   └── ValueObjects/
+    │       └── MoneyTests.cs
+    │
+    ├── DConceptos.Application.Tests/
+    │   ├── Features/
+    │   │   ├── Solicitudes/
+    │   │   │   └── CreateSolicitudCommandHandlerTests.cs
+    │   │   └── Proyectos/
+    │   │       └── CreateProyectoCommandHandlerTests.cs
+    │   └── Behaviors/
+    │       └── ValidationBehaviorTests.cs
+    │
+    └── DConceptos.API.Tests/
+        └── Controllers/
+            └── ProyectosControllerTests.cs
+```
+
+---
+
+### 🎯 Requisitos Funcionales Detallados
+
+#### 🔐 GESTIÓN DE USUARIOS (F001-BE a F009-BE)
+
+**F001-BE - Registro de usuario desde app**
+
+- **Para qué**: Sincronizar usuarios entre sistema móvil DConceptos y web Tienda Concepto
+- **Interactúa con**:
+  - F002-BE (sincronización bidireccional con Tienda Concepto)
+  - F003-BE (login posterior del usuario)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Registro inicial**: User se registra en web TC → Sincroniza con DConceptos → User puede hacer login en app
+  2. **Onboarding**: Registro → Login → Ver dashboard → Crear primera solicitud
+
+**F003-BE - Autenticación (Login)**
+
+- **Para qué**: Validar credenciales y generar token JWT para acceso a la API
+- **Interactúa con**:
+  - F004-BE (validación de token en cada request protegido)
+  - F009-BE (actualizar última sesión)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Login básico**: User ingresa email/password → Validación → JWT generado → Acceso a app
+  2. **Todas las operaciones**: Login → Token en header → Cualquier endpoint protegido
+
+**F004-BE - Validación de token JWT**
+
+- **Para qué**: Middleware de autenticación que valida token en cada request
+- **Interactúa con**:
+  - Todas las funcionalidades protegidas del sistema
+  - F006-BE (verificación de roles después de validar token)
+- **Flujos en los que interviene**:
+  - Presente en TODOS los flujos de operaciones autenticadas
+
+**F005-BE - Actualización de perfil de usuario**
+
+- **Para qué**: Permitir al usuario modificar sus datos personales (nombre, teléfono, dirección, avatar)
+- **Interactúa con**:
+  - F141-BE (si usuario cambia avatar, subir imagen a Minio)
+  - F002-BE (sincronizar cambios con Tienda Concepto si aplica)
+  - F033-BE (registrar cambio en historial)
+- **Flujos en los que interviene**:
+  1. **Gestión de perfil**: User accede a su perfil → Edita datos → Guarda cambios → Sincronización
+
+**F006-BE - Gestión de roles y permisos**
+
+- **Para qué**: Sistema de autorización basado en roles (cliente/tecnico/admin/super_admin)
+- **Interactúa con**:
+  - F004-BE (después de validar token, verificar rol)
+  - Todos los endpoints protegidos (cada uno define roles permitidos)
+- **Flujos en los que interviene**:
+  - Control de acceso en TODAS las operaciones del sistema
+
+**F007-BE - Recuperación de contraseña**
+
+- **Para qué**: User olvidó su contraseña y necesita restablecerla
+- **Interactúa con**:
+  - Sistema de emails (MassTransit consumer para enviar email)
+  - F008-BE (cambio efectivo de contraseña)
+  - Generación de token temporal (expira en 1 hora)
+- **Flujos en los que interviene**:
+  1. **Recuperación de cuenta**: User solicita recuperación → Email con enlace → User ingresa nueva contraseña → Cambio confirmado
+
+**F008-BE - Cambio de contraseña**
+
+- **Para qué**: Cambiar contraseña (por olvido vía F007 o desde perfil)
+- **Interactúa con**:
+  - F007-BE (si es por recuperación, valida token temporal)
+  - F005-BE (si es desde perfil, valida contraseña actual)
+  - F033-BE (registrar en historial por seguridad)
+- **Flujos en los que interviene**:
+  1. **Cambio desde perfil**: User en perfil → Ingresa contraseña actual y nueva → Cambio confirmado
+  2. **Cambio por recuperación**: User recibe email → Clic en enlace → Ingresa nueva contraseña
+
+**F009-BE - Registro de última sesión**
+
+- **Para qué**: Auditoría y tracking de actividad del usuario
+- **Interactúa con**:
+  - F003-BE (cada vez que usuario hace login)
+  - F004-BE (cada request autenticado puede actualizar timestamp)
+- **Flujos en los que interviene**:
+  - Tracking de actividad para estadísticas y detección de cuentas inactivas
+
+---
+
+#### 📝 GESTIÓN DE SOLICITUDES (F010-BE a F020-BE)
+
+**F010-BE - Crear solicitud desde app**
+
+- **Para qué**: Cliente inicia el proceso de contratación de servicio (proyecto o obra)
+- **Interactúa con**:
+  - F011-BE (calcular cotización automática al crear)
+  - F017-BE (subir archivos opcionales)
+  - F125-BE (notificar a administradores que hay nueva solicitud)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **INICIO DEL FLUJO PRINCIPAL**: Cliente abre app → Crea solicitud → Cotización automática calculada → Admin recibe notificación → Asignación de técnico
+
+**F011-BE - Calcular cotización automática**
+
+- **Para qué**: Proporcionar estimación inicial de precio basada en parámetros (área, tipo de propiedad, etc.)
+- **Interactúa con**:
+  - F010-BE (se ejecuta al crear solicitud)
+  - Configuración del sistema (fórmulas de cálculo)
+- **Flujos en los que interviene**:
+  1. **Creación de solicitud**: Cliente ingresa datos → Sistema calcula precio aproximado → Cliente ve estimación
+
+**F012-BE - Asignar técnico a solicitud**
+
+- **Para qué**: Administrador asigna técnico disponible para visitar propiedad
+- **Interactúa con**:
+  - F010-BE (solicitud debe estar en estado 'creada')
+  - F125-BE (notificar al técnico asignado)
+  - F020-BE (cambiar estado a 'tecnico_asignado')
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Asignación**: Admin ve solicitud → Selecciona técnico → Técnico recibe notificación → Técnico ve en su dashboard
+
+**F013-BE - Registrar visita de técnico**
+
+- **Para qué**: Técnico marca que visitó la propiedad del cliente
+- **Interactúa con**:
+  - F012-BE (técnico debe estar asignado)
+  - F014-BE (habilita ajuste de cotización)
+  - F020-BE (cambiar estado a 'visita_realizada')
+  - F033-BE (registrar visita en historial)
+- **Flujos en los que interviene**:
+  1. **Visita técnica**: Técnico asignado → Va a propiedad → Registra visita → Puede ajustar cotización
+
+**F014-BE - Actualizar cotización por técnico**
+
+- **Para qué**: Técnico ajusta el precio después de evaluar in situ (PASO CRÍTICO)
+- **Interactúa con**:
+  - F013-BE (visita debe estar registrada)
+  - F125-BE (notificar al cliente sobre nueva cotización)
+  - F020-BE (cambiar estado a 'cotizacion_ajustada')
+  - F033-BE (registrar ajuste en historial)
+- **Flujos en los que interviene**:
+  1. **AJUSTE CRÍTICO**: Visita realizada → Técnico ingresa nueva cotización y motivo → Cliente recibe notificación → Decisión de aprobación
+
+**F015-BE - Aprobar/Rechazar solicitud**
+
+- **Para qué**: Decisión final del cliente sobre si procede con el servicio
+- **Interactúa con**:
+  - F014-BE (cotización debe estar ajustada)
+  - F016-BE (si aprueba, convertir a proyecto/obra)
+  - F020-BE (cambiar estado a 'aprobada' o 'rechazada')
+  - F125-BE (notificar al técnico/admin)
+  - F033-BE (registrar decisión en historial)
+- **Flujos en los que interviene**:
+  1. **PUNTO DE DECISIÓN**: Cotización ajustada → Cliente revisa → Aprueba: continúa a F016 / Rechaza: fin del proceso
+
+**F016-BE - Convertir solicitud a proyecto/obra**
+
+- **Para qué**: Crear la entidad principal (Proyecto u Obra) después de aprobación
+- **Interactúa con**:
+  - F021-BE (si tipo_servicio='proyecto', crear proyecto)
+  - F076-BE (si tipo_servicio='obra', crear obra)
+  - F045-BE (crear chat general)
+  - F058-BE (crear factura)
+  - F020-BE (cambiar estado a 'convertida')
+  - F033-BE (registrar conversión en historial)
+- **Flujos en los que interviene**:
+  1. **TRANSICIÓN CRÍTICA**: Solicitud aprobada → Sistema crea Proyecto u Obra → Inicializa estructuras (fases, chat, factura) → Cliente puede ver proyecto en dashboard
+
+**F017-BE - Subir archivos a solicitud**
+
+- **Para qué**: Cliente adjunta fotos de la propiedad o planos existentes (opcional)
+- **Interactúa con**:
+  - F141-BE (subir archivos a Minio)
+  - F010-BE (adjuntar a la solicitud)
+  - F145-BE, F146-BE (validaciones)
+- **Flujos en los que interviene**:
+  1. **Adjuntar archivos**: Cliente crea solicitud → Opcionalmente adjunta fotos → Técnico puede verlas antes de visita
+
+**F018-BE - Obtener solicitudes por cliente**
+
+- **Para qué**: Cliente ve sus solicitudes en la app
+- **Interactúa con**:
+  - F004-BE (autenticación)
+  - Queries de listado
+- **Flujos en los que interviene**:
+  1. **Dashboard del cliente**: Cliente abre app → Ve lista de sus solicitudes → Puede ver detalles
+
+**F019-BE - Obtener solicitudes asignadas (técnico)**
+
+- **Para qué**: Técnico ve sus asignaciones pendientes
+- **Interactúa con**:
+  - F012-BE (solicitudes asignadas)
+  - F004-BE (autenticación)
+- **Flujos en los que interviene**:
+  1. **Dashboard del técnico**: Técnico abre app → Ve solicitudes asignadas → Puede registrar visitas y ajustar cotizaciones
+
+**F020-BE - Cambiar estado de solicitud**
+
+- **Para qué**: Máquina de estados centralizada para cambios de estado
+- **Interactúa con**:
+  - Todas las funciones de solicitud (F010-F016)
+  - F033-BE (registrar cada cambio en historial)
+  - Validación de transiciones permitidas
+- **Flujos en los que interviene**:
+  - Presente en TODOS los cambios de estado de solicitud
+
+---
+
+#### 🎨 GESTIÓN DE PROYECTOS (F021-BE a F033-BE)
+
+**F021-BE - Crear proyecto desde solicitud aprobada**
+
+- **Para qué**: Inicializar proyecto de diseño de interiores
+- **Interactúa con**:
+  - F016-BE (conversión desde solicitud)
+  - F022-BE (inicializar fases del proyecto)
+  - F045-BE (crear chat general)
+  - F058-BE (crear factura del proyecto)
+  - F033-BE (registrar creación en historial)
+- **Flujos en los que interviene**:
+  1. **INICIO DEL PROYECTO**: Solicitud aprobada → Crear proyecto → Inicializar fases → Crear chat → Crear factura → Cliente ve proyecto en dashboard
+
+**F022-BE - Inicializar fases del proyecto**
+
+- **Para qué**: Copiar plantillas de fases (Levantamiento, Ideas Conceptuales, Proyecto Ejecutivo) para este proyecto específico
+- **Interactúa con**:
+  - F021-BE (al crear proyecto)
+  - Tablas maestras: FasePlantilla, SubfasePlantilla
+  - Crea registros en: ProyectoFase, ProyectoSubfase
+- **Flujos en los que interviene**:
+  1. **Creación de proyecto**: Proyecto creado → Copiar fases maestras → Crear instancias específicas → Solo primera fase activa, demás bloqueadas
+
+**F023-BE - Obtener proyecto por ID**
+
+- **Para qué**: Vista detallada completa del proyecto
+- **Interactúa con**:
+  - Múltiples queries (fases, pagos, timeline)
+  - Incluye relaciones: cliente, técnico, fases, subfases
+- **Flujos en los que interviene**:
+  1. **Detalle de proyecto**: User hace tap en proyecto → Carga información completa → Muestra todo el detalle
+
+**F024-BE - Listar proyectos por cliente**
+
+- **Para qué**: Home del cliente con sus proyectos
+- **Interactúa con**:
+  - F004-BE (autenticación)
+  - Filtros, paginación
+- **Flujos en los que interviene**:
+  1. **Dashboard principal del cliente**: Cliente abre app → Ve lista de proyectos → Puede filtrar y buscar
+
+**F025-BE - Listar proyectos asignados (técnico)**
+
+- **Para qué**: Dashboard del técnico con proyectos donde es responsable
+- **Interactúa con**:
+  - F004-BE (autenticación)
+  - F038-BE (incluye cantidad de aprobaciones pendientes)
+- **Flujos en los que interviene**:
+  1. **Dashboard del técnico**: Técnico abre app → Ve proyectos asignados → Ve alertas de aprobaciones pendientes
+
+**F026-BE - Actualizar estado general del proyecto**
+
+- **Para qué**: Cambiar estado macro del proyecto (iniciado → en_progreso → completado)
+- **Interactúa con**:
+  - F029-BE (basado en estados de fases)
+  - F125-BE (notificar cambios importantes)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Progreso del proyecto**: Fases completadas → Estado cambia automáticamente → Cliente notificado
+
+**F027-BE - Archivar/Desarchivar proyecto**
+
+- **Para qué**: Cliente puede ocultar proyectos completados de su dashboard
+- **Interactúa con**:
+  - F024-BE (listado excluye archivados)
+  - Soft delete (campo archivado=true)
+- **Flujos en los que interviene**:
+  1. **Organización del dashboard**: Cliente completa proyecto → Archiva para limpiar vista → Puede ver archivados en sección especial
+
+**F028-BE - Cambiar fase actual del proyecto**
+
+- **Para qué**: Avanzar a la siguiente fase del proyecto
+- **Interactúa con**:
+  - F029-BE (validar que fase anterior esté completada)
+  - F125-BE (notificar al cliente de nuevo avance)
+  - F033-BE (registrar cambio de fase en historial)
+- **Flujos en los que interviene**:
+  1. **PROGRESIÓN**: Fase N completada → Técnico cambia a Fase N+1 → Nueva fase se activa → Cliente recibe notificación
+
+**F029-BE - Actualizar estado de fase**
+
+- **Para qué**: Cambiar estado de una fase específica (bloqueada → activa → en_progreso → completada)
+- **Interactúa con**:
+  - F030-BE (depende de estados de subfases)
+  - F028-BE (al completar, puede desbloquear siguiente fase)
+  - F031-BE (técnico decide visibilidad)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Gestión de fases**: Técnico trabaja en fase → Completa subfases → Fase se marca completada → Siguiente fase se desbloquea
+
+**F030-BE - Actualizar estado de subfase**
+
+- **Para qué**: Cambiar estado de subfase específica (bloqueada → activa → completada)
+- **Interactúa con**:
+  - F029-BE (afecta estado de la fase padre)
+  - F034-BE (subfase puede tener entregables)
+  - F039-BE (aprobación de entregable puede completar subfase)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Gestión de entregables**: Técnico sube entregable → Cliente aprueba → Subfase se completa → Si todas las subfases completas, fase se completa
+
+**F031-BE - Hacer fase visible/invisible al cliente**
+
+- **Para qué**: Control del técnico sobre qué fases puede ver el cliente
+- **Interactúa con**:
+  - F029-BE (estado de fase)
+  - F125-BE (notificar al cliente si hace visible con pendientes)
+- **Flujos en los que interviene**:
+  1. **Control de visibilidad**: Técnico decide mostrar fase → Cliente ahora puede ver entregables de esa fase
+
+**F032-BE - Obtener timeline del proyecto**
+
+- **Para qué**: Generar cronología de eventos importantes para el cliente (transparencia)
+- **Interactúa con**:
+  - F033-BE (obtiene eventos del historial)
+  - Filtrado por tipo_evento relevantes (hito, fase, aprobacion, pago)
+- **Flujos en los que interviene**:
+  1. **Transparencia con cliente**: Cliente ve timeline → Entiende progreso del proyecto → Ve todos los hitos importantes
+
+**F033-BE - Registrar evento en historial**
+
+- **Para qué**: Log completo de auditoría del sistema
+- **Interactúa con**:
+  - TODAS las funcionalidades de escritura del sistema
+  - Tabla: HistorialActividad
+- **Flujos en los que interviene**:
+  - Presente en TODOS los cambios de estado, creaciones, aprobaciones, pagos
+
+---
+
+#### 📤 GESTIÓN DE ENTREGABLES Y APROBACIONES (F034-BE a F044-BE)
+
+**F034-BE - Subir entregable a subfase**
+
+- **Para qué**: Técnico sube archivo (zonificación, collage, render, plano, memoria)
+- **Interactúa con**:
+  - F141-BE (subir archivo a Minio)
+  - F036-BE (si requiere_aprobacion=TRUE, crear chat automático)
+  - F125-BE (notificar al cliente)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **FLUJO DE APROBACIÓN INICIA**: Técnico termina entregable → Sube archivo → Si requiere aprobación: chat creado → Cliente notificado → Cliente puede revisar
+
+**F035-BE - Marcar entregable como requiere aprobación**
+
+- **Para qué**: Definir si el entregable necesita validación del cliente o es solo informativo
+- **Interactúa con**:
+  - F034-BE (al subir, técnico decide)
+  - F036-BE (trigger para crear chat)
+- **Flujos en los que interviene**:
+  1. **Decisión de workflow**: Técnico sube entregable → Marca si requiere aprobación → Con aprobación: se crea chat y cliente debe aprobar / Sin aprobación: cliente solo visualiza
+
+**F036-BE - Crear chat automático para entregable**
+
+- **Para qué**: Generar chat específico para discutir y aprobar entregable
+- **Interactúa con**:
+  - F034-BE (se dispara al subir con requiere_aprobacion=TRUE)
+  - F047-BE (agregar cliente y técnico como participantes)
+  - F048-BE (habilitar envío de mensajes)
+  - F033-BE (registrar creación de chat)
+- **Flujos en los que interviene**:
+  1. **INICIO DE CONVERSACIÓN**: Entregable subido → Chat creado → Cliente puede escribir comentarios → Técnico responde → Iteración hasta aprobación
+
+**F037-BE - Obtener entregables por subfase**
+
+- **Para qué**: Listar todos los entregables de una subfase específica
+- **Interactúa con**:
+  - F034-BE (listado de lo subido)
+  - Incluye versiones si hay múltiples
+- **Flujos en los que interviene**:
+  1. **Visualización de entregables**: User navega a subfase → Ve lista de entregables → Puede ver cada uno
+
+**F038-BE - Obtener entregables pendientes de aprobación**
+
+- **Para qué**: Dashboard de pendientes del cliente (ver todo lo que debe aprobar)
+- **Interactúa con**:
+  - F025-BE (técnico ve cuántos tiene pendientes en su dashboard)
+  - F125-BE (base para notificaciones)
+- **Flujos en los que interviene**:
+  1. **Dashboard de pendientes**: Cliente abre app → Ve badge de pendientes → Lista de entregables a aprobar → Puede revisarlos
+
+**F039-BE - Aprobar entregable (cliente)**
+
+- **Para qué**: Cliente acepta el entregable presentado
+- **Interactúa con**:
+  - F030-BE (puede completar la subfase si es el último pendiente)
+  - F043-BE (archivar chat del entregable)
+  - F125-BE (notificar al técnico de aprobación)
+  - F033-BE (registrar aprobación en historial)
+- **Flujos en los que interviene**:
+  1. **CIERRE DE APROBACIÓN**: Cliente revisa → Aprueba → Chat archivado → Subfase completada → Progreso de fase avanza
+
+**F040-BE - Rechazar entregable (cliente)**
+
+- **Para qué**: Cliente no acepta el entregable, debe solicitar cambios
+- **Interactúa con**:
+  - F041-BE (cliente debe especificar qué cambiar)
+  - F125-BE (notificar al técnico del rechazo)
+  - Chat permanece activo
+  - F033-BE (registrar rechazo en historial)
+- **Flujos en los que interviene**:
+  1. **Rechazo e iteración**: Cliente rechaza → Solicita cambios específicos → Técnico trabaja → Sube nueva versión
+
+**F041-BE - Solicitar cambios en entregable**
+
+- **Para qué**: Cliente escribe comentarios en el chat sobre qué debe cambiar
+- **Interactúa con**:
+  - F040-BE (rechazo implica solicitar cambios)
+  - F048-BE (mensajes en el chat)
+  - F042-BE (técnico sube nueva versión después)
+  - Estado del entregable cambia a 'cambios_solicitados'
+- **Flujos en los que interviene**:
+  1. **ITERACIÓN**: Cliente solicita: "La cocina debe ser más grande" → Técnico lee → Trabaja en cambios → Sube versión 2
+
+**F042-BE - Subir nueva versión de entregable**
+
+- **Para qué**: Técnico corrige y sube versión actualizada del mismo entregable
+- **Interactúa con**:
+  - F041-BE (respuesta a cambios solicitados)
+  - F141-BE (subir nuevo archivo a Minio)
+  - F125-BE (notificar al cliente que hay nueva versión)
+  - Campo version++ (1, 2, 3...)
+  - F033-BE (registrar nueva versión en historial)
+- **Flujos en los que interviene**:
+  1. **Iteración de aprobación**: Cambios solicitados → Técnico sube v2 → Cliente revisa nuevamente → Ciclo se repite hasta aprobar
+
+**F043-BE - Archivar chat de entregable aprobado**
+
+- **Para qué**: Limpiar chats activos cuando el entregable ya fue aprobado
+- **Interactúa con**:
+  - F039-BE (se dispara al aprobar)
+  - Soft delete: campo archivado=TRUE
+  - Chat ya no aparece en tabs activos
+- **Flujos en los que interviene**:
+  1. **Cierre de chat**: Entregable aprobado → Chat archivado → Cliente solo ve chat general activo
+
+**F044-BE - Obtener historial de versiones de entregable**
+
+- **Para qué**: Ver evolución del entregable (todas las versiones previas)
+- **Interactúa con**:
+  - F042-BE (versiones subidas)
+  - Visualización de transparencia
+- **Flujos en los que interviene**:
+  1. **Transparencia**: Cliente ve entregable → Accede a historial → Ve versiones 1, 2, 3 con fechas → Entiende evolución
+
+---
+
+#### 💬 GESTIÓN DE CHATS (F045-BE a F057-BE)
+
+**F045-BE - Crear chat general de proyecto/obra**
+
+- **Para qué**: Canal de comunicación principal entre cliente y técnico
+- **Interactúa con**:
+  - F021-BE (al crear proyecto)
+  - F076-BE (al crear obra)
+  - F047-BE (agregar participantes: cliente + técnico)
+  - F033-BE (registrar creación en historial)
+- **Flujos en los que interviene**:
+  1. **CANAL ABIERTO**: Proyecto/Obra creada → Chat general creado → Cliente y técnico pueden comunicarse libremente
+
+**F046-BE - Crear chat de entregable**
+
+- **Para qué**: Ya cubierto en F036-BE (son la misma funcionalidad)
+
+**F047-BE - Agregar participantes a chat**
+
+- **Para qué**: Vincular usuarios (cliente y técnico) al chat
+- **Interactúa con**:
+  - F045-BE (chat general)
+  - F036-BE (chat de entregable)
+  - Tabla: ParticipanteChat
+- **Flujos en los que interviene**:
+  1. **Creación de chat**: Chat creado → Agregar cliente y técnico como participantes → Ambos pueden enviar mensajes
+
+**F048-BE - Enviar mensaje de texto**
+
+- **Para qué**: User escribe mensaje en el chat
+- **Interactúa con**:
+  - F056-BE (incrementa contador de no leídos)
+  - F125-BE (notificación al otro participante)
+  - SignalR (envío en tiempo real vía ChatHub)
+  - F033-BE (si es mensaje importante, registrar en historial)
+- **Flujos en los que interviene**:
+  1. **COMUNICACIÓN CONTINUA**: User escribe → Mensaje guardado → Notificación enviada → Tiempo real vía SignalR → Otro usuario ve mensaje instantáneamente
+
+**F049-BE - Enviar mensaje con archivo adjunto**
+
+- **Para qué**: Compartir documentos/fotos adicionales en el chat
+- **Interactúa con**:
+  - F141-BE (subir archivo a Minio)
+  - F048-BE (crear mensaje con URL del archivo)
+  - F125-BE (notificación)
+  - SignalR (tiempo real)
+- **Flujos en los que interviene**:
+  1. **Adjuntar archivo en chat**: User selecciona archivo → Sube a Minio → Mensaje con URL guardado → Otro usuario puede ver/descargar
+
+**F050-BE - Obtener mensajes de un chat**
+
+- **Para qué**: Cargar historial de conversación
+- **Interactúa con**:
+  - F051-BE (al abrir chat, marcar mensajes como leídos)
+  - Paginación para chats largos
+- **Flujos en los que interviene**:
+  1. **Abrir chat**: User hace tap en chat → Cargar últimos 50 mensajes → Scroll arriba carga más → Marcar como leídos
+
+**F051-BE - Marcar mensajes como leídos**
+
+- **Para qué**: Actualizar estado de lectura (doble check azul estilo WhatsApp)
+- **Interactúa con**:
+  - F050-BE (al abrir chat)
+  - F056-BE (decrementa contador de no leídos)
+  - SignalR (notificar al remitente en tiempo real)
+- **Flujos en los que interviene**:
+  1. **Lectura de mensajes**: User abre chat → Mensajes marcados como leídos → Contador actualizado → Remitente ve checks azules
+
+**F052-BE - Obtener chats por proyecto/obra**
+
+- **Para qué**: Listar chat general + todos los subchats de entregables
+- **Interactúa con**:
+  - F045-BE (chat general)
+  - F036-BE (chats de entregables)
+  - Navegación en tabs horizontales en UI
+- **Flujos en los que interviene**:
+  1. **Navegación de chats**: User abre chats → Ve tab "General" + tabs de entregables pendientes → Puede cambiar entre ellos
+
+**F053-BE - Archivar chat**
+
+- **Para qué**: Ya cubierto en F043-BE
+
+**F054-BE - Filtrar mensajes de chat**
+
+- **Para qué**: Buscar mensajes específicos dentro de un chat
+- **Interactúa con**:
+  - F050-BE (mensajes)
+  - Búsqueda por texto, fecha, archivos adjuntos
+- **Flujos en los que interviene**:
+  1. **Búsqueda en chat**: User busca "cocina" → Sistema filtra mensajes → Resultados destacados
+
+**F055-BE - Exportar historial de chat**
+
+- **Para qué**: Generar PDF con conversación completa (documentación)
+- **Interactúa con**:
+  - F050-BE (obtener todos los mensajes)
+  - Generación de PDF con formato legible
+- **Flujos en los que interviene**:
+  1. **Documentación**: User solicita exportar → PDF generado → Puede descargar y compartir
+
+**F056-BE - Obtener cantidad de mensajes no leídos**
+
+- **Para qué**: Badge numérico en ícono de chat
+- **Interactúa con**:
+  - F048-BE (incrementa al enviar)
+  - F051-BE (decrementa al leer)
+  - UI de badges en app
+- **Flujos en los que interviene**:
+  1. **Indicador visual**: Mensajes nuevos → Contador actualizado → Badge muestra número → User ve notificación
+
+**F057-BE - Enviar mensaje del sistema (automático)**
+
+- **Para qué**: Mensajes informativos automáticos en el chat (ej: "Cliente aprobó zonificación")
+- **Interactúa con**:
+  - F039-BE (al aprobar entregable)
+  - F042-BE (al subir nueva versión)
+  - Eventos del sistema
+- **Flujos en los que interviene**:
+  1. **Eventos automáticos**: Acción importante ocurre → Mensaje del sistema en chat → Participantes ven timeline de eventos
+
+---
+
+#### 💰 GESTIÓN DE PAGOS DE PROYECTOS (F058-BE a F075-BE)
+
+**F058-BE - Crear factura de proyecto**
+
+- **Para qué**: Inicializar estructura de pagos cuando se crea un proyecto
+- **Interactúa con**:
+  - F021-BE (al crear proyecto)
+  - F059-BE (determinar si son 2 o 3 pagos según monto)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **INICIO DE FACTURACIÓN**: Proyecto creado → Factura creada con total_a_pagar = cotizacion_final → Estructura de pagos definida
+
+**F059-BE - Determinar cantidad de pagos (2 o 3)**
+
+- **Para qué**: Aplicar regla de negocio: < $2000 = 2 pagos, >= $2000 = 3 pagos
+- **Interactúa con**:
+  - F058-BE (al crear factura)
+  - Configuración del sistema (monto_minimo_3_pagos)
+- **Flujos en los que interviene**:
+  1. **Cálculo de pagos**: Factura creada → Sistema evalúa monto → Define cantidad de pagos → Técnico puede configurarlos
+
+**F060-BE - Configurar estructura de pagos (Opción A)**
+
+- **Para qué**: Técnico programa todos los pagos por adelantado con fechas específicas
+- **Interactúa con**:
+  - F059-BE (cantidad de pagos)
+  - F125-BE (notificaciones programadas vía Quartz)
+  - Quartz.NET (programar jobs de recordatorios)
+  - F033-BE (registrar configuración)
+- **Flujos en los que interviene**:
+  1. **Opción A - Programación anticipada**: Proyecto creado → Técnico define: Pago 1 (40%, fecha 05/04), Pago 2 (30%, 05/05), Pago 3 (30%, 05/06) → Jobs programados
+
+**F061-BE - Crear pago on-demand (Opción B)**
+
+- **Para qué**: Técnico crea solicitud de pago en el momento que lo necesita
+- **Interactúa con**:
+  - F059-BE (cantidad de pagos)
+  - F125-BE (notificación inmediata al cliente)
+  - Estado del item: 'pendiente' desde el inicio
+  - F033-BE (registrar creación)
+- **Flujos en los que interviene**:
+  1. **Opción B - On-demand**: Técnico completa fase → Decide solicitar pago → Crea pago con fecha límite → Cliente notificado inmediatamente
+
+**F062-BE - Obtener factura por proyecto**
+
+- **Para qué**: Vista de estado financiero del proyecto
+- **Interactúa con**:
+  - F063-BE (obtener items de factura)
+  - Cálculos de totales (pagado, pendiente, porcentaje)
+- **Flujos en los que interviene**:
+  1. **Vista de pagos**: Cliente navega a "Pagos" → Ve factura completa → Ve estructura de pagos
+
+**F063-BE - Obtener items de factura**
+
+- **Para qué**: Listar pagos parciales (Pago 1, 2, 3) con sus estados
+- **Interactúa con**:
+  - F062-BE (factura padre)
+  - Estados: programado/pendiente/pagado/vencido
+- **Flujos en los que interviene**:
+  1. **Lista de pagos**: Cliente ve factura → Lista de pagos con estados → Puede pagar los pendientes
+
+**F064-BE - Obtener pagos pendientes**
+
+- **Para qué**: Dashboard de pagos que el cliente debe realizar
+- **Interactúa con**:
+  - F063-BE (items con estado 'pendiente' o 'vencido')
+  - Alertas en UI
+- **Flujos en los que interviene**:
+  1. **Dashboard de pagos**: Cliente abre app → Ve badge de pagos pendientes → Lista de pagos a realizar
+
+**F065-BE - Obtener pagos próximos a vencer**
+
+- **Para qué**: Job automático de Quartz que detecta pagos que vencen en 3 días
+- **Interactúa con**:
+  - Quartz.NET (se ejecuta diariamente a las 8 AM)
+  - F125-BE (enviar notificación recordatoria)
+  - Configuración: dias_alerta_pago = 3
+- **Flujos en los que interviene**:
+  1. **JOB DIARIO**: Quartz ejecuta a las 8 AM → Detecta pagos que vencen en 3 días → Envía notificación recordatoria a clientes
+
+**F066-BE - Registrar transacción de pago**
+
+- **Para qué**: Crear registro de una transacción de pago específica
+- **Interactúa con**:
+  - F067-BE (si es pago con tarjeta)
+  - F068-BE (si es pago en tienda)
+  - F069-BE (actualizar item de factura)
+  - F072-BE (generar recibo)
+  - F033-BE (registrar transacción en historial)
+- **Flujos en los que interviene**:
+  1. **FLUJO DE PAGO**: Cliente selecciona pago → Elige método → Transacción creada → Procesamiento → Confirmación → Recibo generado
+
+**F067-BE - Procesar pago con pasarela**
+
+- **Para qué**: Integración con Stripe/PayPal para pagos con tarjeta
+- **Interactúa con**:
+  - F066-BE (transacción)
+  - Stripe SDK (API de pasarela)
+  - F073-BE (si cliente marca "Guardar tarjeta")
+  - F069-BE (si exitoso, actualizar)
+- **Flujos en los que interviene**:
+  1. **Pago con tarjeta**: Cliente ingresa datos → Stripe tokeniza → Backend recibe token → Llama a Stripe → Confirmación → Actualización de estados
+
+**F068-BE - Registrar pago en tienda física**
+
+- **Para qué**: Cajero de Tienda Concepto registra pago presencial
+- **Interactúa con**:
+  - F066-BE (transacción)
+  - User con rol 'cajero' (procesado_por)
+  - F069-BE (actualizar item inmediatamente)
+- **Flujos en los que interviene**:
+  1. **Pago en tienda**: Cliente va a tienda → Cajero busca factura → Registra pago → Cliente recibe confirmación instantánea
+
+**F068-BE - Registrar pago en tienda física (continuación)**
+
+- **Flujos adicionales**: 2. **Validación**: Cajero ingresa código de factura → Sistema busca y muestra detalles → Confirma monto → Registra método (efectivo/tarjeta física) → Transacción creada con estado 'completado' inmediato
+
+**F069-BE - Actualizar estado de item factura**
+
+- **Para qué**: Marcar item como pagado cuando transacción se completa
+- **Interactúa con**:
+  - F066-BE (después de pago exitoso)
+  - F070-BE (recalcular totales de factura)
+  - F125-BE (notificar confirmación de pago)
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **Actualización post-pago**: Pago completado → Item actualizado a 'pagado' → Totales recalculados → Notificación enviada → Cliente y técnico informados
+
+**F070-BE - Actualizar totales de factura**
+
+- **Para qué**: Recalcular total_pagado, total_pendiente, porcentaje_pagado
+- **Interactúa con**:
+  - F069-BE (trigger al actualizar item)
+  - Cálculos agregados sobre transacciones
+  - Estado de factura actualizado (pendiente → parcialmente_pagado → pagado)
+- **Flujos en los que interviene**:
+  1. **Recálculo automático**: Item pagado → Sumar transacciones completadas → Actualizar totales → Estado de factura actualizado
+
+**F071-BE - Marcar pago como vencido (job automático)**
+
+- **Para qué**: Job diario que detecta pagos que pasaron fecha_limite sin pagar
+- **Interactúa con**:
+  - Quartz.NET (se ejecuta diariamente a las 2 AM)
+  - F125-BE (notificación de pago vencido)
+  - Alertas a técnico/admin
+  - F033-BE (registrar en historial)
+- **Flujos en los que interviene**:
+  1. **JOB DIARIO (2 AM)**: Quartz ejecuta → Consulta items con fecha_limite < HOY y estado='pendiente' → Actualiza a 'vencido' → Notifica al cliente → Alerta a técnico
+
+**F072-BE - Generar recibo de pago**
+
+- **Para qué**: Crear PDF de comprobante de pago
+- **Interactúa con**:
+  - F069-BE (pago completado)
+  - Generación de PDF con logo, detalles de transacción
+  - F141-BE (guardar PDF en Minio)
+  - Sistema de emails (enviar copia)
+- **Flujos en los que interviene**:
+  1. **Generación de recibo**: Pago confirmado → PDF generado con detalles → Guardado en Minio → Email enviado al cliente → Cliente puede descargar desde app
+
+**F073-BE - Guardar método de pago**
+
+- **Para qué**: Tokenizar y guardar tarjeta del cliente para pagos futuros rápidos
+- **Interactúa con**:
+  - F067-BE (al pagar con tarjeta nueva)
+  - Stripe tokenization (solo token guardado, NO número completo)
+  - Seguridad PCI-DSS compliance
+- **Flujos en los que interviene**:
+  1. **Guardar tarjeta**: Cliente paga con tarjeta nueva → Marca "Guardar para futuros pagos" → Token generado por Stripe → Token guardado encriptado → Próximos pagos más rápidos
+
+**F074-BE - Obtener métodos de pago guardados**
+
+- **Para qué**: Listar tarjetas guardadas del cliente (solo últimos 4 dígitos)
+- **Interactúa con**:
+  - F073-BE (tarjetas guardadas)
+  - Visualización segura (solo muestra últimos 4 dígitos y marca)
+- **Flujos en los que interviene**:
+  1. **Checkout rápido**: Cliente va a pagar → Ve lista de tarjetas guardadas (\*\*\*\*1234 Visa) → Selecciona una → Pago rápido sin ingresar datos nuevamente
+
+**F075-BE - Eliminar método de pago**
+
+- **Para qué**: Cliente puede remover tarjeta guardada
+- **Interactúa con**:
+  - F074-BE (listado)
+  - Soft delete: activo=FALSE
+  - Validación de seguridad (solo dueño puede eliminar)
+- **Flujos en los que interviene**:
+  1. **Gestión de tarjetas**: Cliente ve métodos guardados → Selecciona eliminar → Confirmación → Tarjeta removida
+
+---
+
+#### 🔔 GESTIÓN DE NOTIFICACIONES (F125-BE a F140-BE)
+
+**F125-BE - Crear notificación**
+
+- **Para qué**: Función centralizada para crear TODAS las notificaciones del sistema
+- **Interactúa con**:
+  - TODAS las funcionalidades que generan eventos importantes
+  - F126-BE (enviar push notification)
+  - Tabla: Notificacion
+  - Verificación de preferencias del usuario
+- **Flujos en los que interviene**:
+  1. **HUB CENTRAL**: Cualquier evento importante → F125 invocada → Notificación creada en BD → Push enviado → User ve en app
+
+**F126-BE - Enviar notificación push**
+
+- **Para qué**: Enviar push notification al dispositivo móvil vía Firebase/APNs
+- **Interactúa con**:
+  - F125-BE (después de crear notificación)
+  - Firebase Cloud Messaging SDK
+  - Tokens de dispositivos del usuario
+- **Flujos en los que interviene**:
+  1. **Push notification**: Notificación creada → Obtener tokens de dispositivo → Enviar vía FCM → User recibe en móvil instantáneamente
+
+**F127-BE - Obtener notificaciones por usuario**
+
+- **Para qué**: Lista de notificaciones en la app
+- **Interactúa con**:
+  - F004-BE (autenticación)
+  - Paginación (ej: últimas 20)
+  - Agrupación por fecha
+- **Flujos en los que interviene**:
+  1. **Centro de notificaciones**: User abre notificaciones → Lista cargada → Agrupadas por fecha → Puede hacer tap para navegar
+
+**F128-BE - Marcar notificación como leída**
+
+- **Para qué**: Actualizar estado de lectura al abrir notificación
+- **Interactúa con**:
+  - F127-BE (al hacer tap en notificación)
+  - F131-BE (decrementa contador)
+  - Navegación a destino (deep link)
+- **Flujos en los que interviene**:
+  1. **Lectura**: User hace tap en notificación → Marca como leída → Navega a destino → Contador actualizado
+
+**F129-BE - Marcar todas como leídas**
+
+- **Para qué**: Limpiar badge de notificaciones rápidamente
+- **Interactúa con**:
+  - F127-BE (todas las notificaciones del usuario)
+  - F131-BE (contador a 0)
+  - Bulk update
+- **Flujos en los que interviene**:
+  1. **Limpiar todo**: User presiona "Marcar todas como leídas" → Bulk update → Badge desaparece
+
+**F130-BE - Eliminar notificación**
+
+- **Para qué**: User puede descartar notificaciones individualmente
+- **Interactúa con**:
+  - F127-BE (swipe to delete en UI)
+  - Hard delete o soft delete según política
+- **Flujos en los que interviene**:
+  1. **Eliminar**: User hace swipe en notificación → Confirma → Notificación eliminada
+
+**F131-BE - Obtener cantidad de notificaciones no leídas**
+
+- **Para qué**: Badge numérico en ícono de notificaciones
+- **Interactúa con**:
+  - F125-BE (incrementa al crear)
+  - F128-BE (decrementa al leer)
+  - Polling o WebSocket para actualizar en tiempo real
+- **Flujos en los que interviene**:
+  1. **Badge visual**: Notificación nueva → Contador incrementado → Badge muestra número → User ve alerta
+
+**F132-BE - Filtrar notificaciones por tipo**
+
+- **Para qué**: User puede ver solo ciertos tipos de notificaciones
+- **Interactúa con**:
+  - F127-BE (con parámetros de filtro)
+  - UI con tabs o filtros (Todas, Aprobaciones, Pagos, Mensajes)
+- **Flujos en los que interviene**:
+  1. **Filtrado**: User selecciona "Solo Pagos" → Lista filtrada → Ve solo notificaciones de pagos
+
+**TRIGGERS AUTOMÁTICOS (F133-BE a F140-BE):**
+
+**Todos estos son eventos de dominio que disparan F125-BE automáticamente:**
+
+**F133-BE - Trigger: Entregable pendiente de aprobación**
+
+- **Para qué**: Notificar al cliente que hay nuevo entregable para revisar
+- **Interactúa con**: F034-BE (al subir entregable con requiere_aprobacion=TRUE) → F125-BE
+- **Flujos**: Técnico sube zonificación → F133 dispara → F125 crea notificación → Cliente recibe push
+
+**F134-BE - Trigger: Mensaje nuevo en chat**
+
+- **Para qué**: Notificar a participantes de nuevo mensaje
+- **Interactúa con**: F048-BE (al enviar mensaje) → F125-BE (solo a participantes que NO son remitente)
+- **Flujos**: User A envía mensaje → F134 dispara → F125 notifica a User
+
+# 🚀 CONTINUACIÓN DEL PROMPT (RESTO DE TRIGGERS Y ARCHIVOS)
+
+```markdown
+### (CONTINUACIÓN DE TRIGGERS AUTOMÁTICOS F134-BE a F140-BE)
+
+**F134-BE - Trigger: Mensaje nuevo en chat (continuación)**
+
+- **Flujos completos**: User A envía mensaje → F134 dispara → F125 notifica a User B → B recibe push → B abre app → Mensaje mostrado
+
+**F135-BE - Trigger: Pago próximo a vencer**
+
+- **Para qué**: Recordatorio automático de pago que vence en 3 días
+- **Interactúa con**:
+  - Quartz.NET Job (F065-BE ejecuta diariamente)
+  - F125-BE (crear notificación tipo 'pago_proximo')
+  - F126-BE (enviar push)
+- **Flujos en los que interviene**:
+  1. **Job de recordatorios**: Quartz ejecuta 8 AM → F065-BE detecta pagos próximos → F135 dispara para cada pago → F125 crea notificación → Cliente recibe: "Tu pago de $1,500 vence en 3 días"
+
+**F136-BE - Trigger: Pago vencido**
+
+- **Para qué**: Alerta crítica de pago que pasó fecha límite
+- **Interactúa con**:
+  - Quartz.NET Job (F071-BE ejecuta a las 2 AM)
+  - F125-BE (crear notificación tipo 'pago_vencido' con prioridad alta)
+  - F126-BE (enviar push)
+  - Notificación también a técnico/admin
+- **Flujos en los que interviene**:
+  1. **Alerta de morosidad**: Quartz ejecuta 2 AM → F071-BE marca como vencido → F136 dispara → F125 crea notificación roja → Cliente recibe: "⚠️ Pago vencido. Tu proyecto puede pausarse"
+
+**F137-BE - Trigger: Pago confirmado**
+
+- **Para qué**: Confirmación de pago recibido exitosamente
+- **Interactúa con**:
+  - F069-BE (al actualizar item a 'pagado')
+  - F125-BE (crear notificación tipo 'pago_confirmado')
+  - F126-BE (enviar push)
+- **Flujos en los que interviene**:
+  1. **Confirmación**: Pago procesado → F069 actualiza → F137 dispara → F125 crea notificación verde → Cliente recibe: "✅ Pago de $1,500 recibido. Gracias!" → Técnico también notificado
+
+**F138-BE - Trigger: Fase completada**
+
+- **Para qué**: Celebrar hito importante de progreso
+- **Interactúa con**:
+  - F029-BE (al completar fase)
+  - F125-BE (crear notificación tipo 'fase_completada')
+  - F126-BE (enviar push)
+- **Flujos en los que interviene**:
+  1. **Hito de progreso**: Fase 'Ideas Conceptuales' completada → F138 dispara → F125 crea notificación → Cliente recibe: "🎉 Fase 'Ideas Conceptuales' completada. Siguiente: Proyecto Ejecutivo"
+
+**F139-BE - Trigger: Corte disponible (obras)**
+
+- **Para qué**: Notificar al cliente que hay nuevo corte de pago disponible
+- **Interactúa con**:
+  - F118-BE (enviar corte a cliente - Obras)
+  - F125-BE (crear notificación tipo 'corte_pago')
+  - F126-BE (enviar push)
+- **Flujos en los que interviene**:
+  1. **Corte de obra**: Técnico genera corte #2 → F118 envía → F139 dispara → F125 crea notificación → Cliente recibe: "Nuevo corte de pago #2 por $8,500 disponible (35% de avance)"
+
+**F140-BE - Trigger: Cronograma actualizado**
+
+- **Para qué**: Informar al cliente de cambios en cronograma de obra
+- **Interactúa con**:
+  - F107-BE (actualizar cronograma Gantt - Obras)
+  - F125-BE (crear notificación tipo 'cronograma_actualizado')
+  - F126-BE (enviar push)
+- **Flujos en los que interviene**:
+  1. **Cambio en cronograma**: Actividad retrasada → F107 recalcula fechas → F140 dispara → F125 crea notificación → Cliente recibe: "El cronograma de tu obra ha sido actualizado. Nueva fecha estimada: 15/07/2025"
+
+**Flujo general de Domain Events:**
+```
+
+[Acción importante] → [Evento de Dominio publicado] → [MassTransit Consumer escucha]
+→ [Consumer invoca F125-BE] → [F125 crea notificación en BD y verifica preferencias]
+→ [F126 envía push notification] → [SignalR envía en tiempo real a app abierta]
+→ [User recibe notificación]
+
+````
+
+---
+
+### 📁 GESTIÓN DE ARCHIVOS CON MINIO (F141-BE a F149-BE)
+
+**F141-BE - Subir archivo a Minio**
+- **Para qué**: Función centralizada para TODAS las subidas de archivos del sistema
+- **Interactúa con**:
+  - F017-BE (archivos de solicitud)
+  - F034-BE (entregables de proyectos)
+  - F049-BE (archivos en chat)
+  - F102-BE (anexos de actividades de obra)
+  - F145-BE, F146-BE, F147-BE, F148-BE (validaciones y procesamiento)
+- **Flujos en los que interviene**:
+  1. **HUB DE ARCHIVOS**: User selecciona archivo → Validar tipo (F145) → Validar tamaño (F146) → Comprimir si es imagen (F147) → Generar thumbnail (F148) → Subir a Minio → URL retornada → Guardada en BD
+
+**F142-BE - Generar URL firmada de archivo**
+- **Para qué**: URLs temporales con expiración para archivos privados (seguridad)
+- **Interactúa con**:
+  - F141-BE (después de subir)
+  - Minio SDK (presigned URLs con expiración de 1 hora)
+  - Archivos sensibles que requieren autenticación
+- **Flujos en los que interviene**:
+  1. **Acceso seguro**: Cliente solicita ver entregable → Backend genera URL firmada válida 1 hora → Cliente puede descargar solo por ese tiempo → URL expira
+
+**F143-BE - Eliminar archivo de Minio**
+- **Para qué**: Limpieza de archivos cuando se eliminan registros
+- **Interactúa con**:
+  - F104-BE (eliminar anexo de actividad)
+  - Validación de permisos (solo dueño o admin)
+  - Minio SDK (delete object)
+- **Flujos en los que interviene**:
+  1. **Eliminación**: User elimina anexo → Validar permisos → Eliminar registro de BD → Eliminar archivo de Minio → Liberar espacio
+
+**F144-BE - Obtener metadata de archivo**
+- **Para qué**: Información sobre archivo sin descargarlo completo (tamaño, tipo, fecha)
+- **Interactúa con**:
+  - Visualizaciones en UI
+  - Minio SDK (head object)
+  - Metadata: tamaño en bytes, MIME type, fecha de creación
+- **Flujos en los que interviene**:
+  1. **Mostrar info**: User ve lista de archivos → Sistema obtiene metadata → Muestra: "archivo.pdf - 2.3 MB - 15/03/2025"
+
+**F145-BE - Validar tipo de archivo**
+- **Para qué**: Seguridad - solo permitir tipos específicos de archivo
+- **Interactúa con**:
+  - F141-BE (antes de subir)
+  - Whitelist de MIME types permitidos:
+    * Imágenes: image/jpeg, image/png, image/heic
+    * Documentos: application/pdf
+    * Videos: video/mp4, video/quicktime
+- **Flujos en los que interviene**:
+  1. **Validación de seguridad**: User selecciona archivo → Sistema detecta MIME type real (no confía en extensión) → Valida contra whitelist → Si no permitido: error "Tipo de archivo no soportado"
+
+**F146-BE - Validar tamaño de archivo**
+- **Para qué**: Prevenir subida de archivos muy pesados (límites de tamaño)
+- **Interactúa con**:
+  - F141-BE (antes de subir)
+  - Configuración de límites:
+    * Imágenes: máximo 10 MB
+    * PDFs: máximo 25 MB
+    * Videos: máximo 100 MB
+- **Flujos en los que interviene**:
+  1. **Validación de tamaño**: User selecciona archivo → Sistema verifica tamaño → Si excede límite: error "El archivo excede el tamaño máximo de 10 MB"
+
+**F147-BE - Comprimir imagen antes de subir**
+- **Para qué**: Optimización de almacenamiento y ancho de banda
+- **Interactúa con**:
+  - F141-BE (para imágenes)
+  - SixLabors.ImageSharp library
+  - Compresión con calidad 85%
+  - Redimensionar si excede 2048px en lado más largo
+- **Flujos en los que interviene**:
+  1. **Optimización**: User selecciona foto de 8 MB → Sistema comprime con calidad 85% → Redimensiona si es muy grande → Foto resultante 1.5 MB → Subida más rápida
+
+**F148-BE - Generar thumbnail de imagen**
+- **Para qué**: Previews pequeños para galerías (mejor performance)
+- **Interactúa con**:
+  - F141-BE (opcional, para imágenes)
+  - SixLabors.ImageSharp library
+  - Tamaño: 300x300px manteniendo aspect ratio
+  - Guardar con sufijo: archivo_thumb.jpg
+- **Flujos en los que interviene**:
+  1. **Galerías rápidas**: User sube foto → Sistema genera thumbnail 300x300 → Galería muestra thumbnails (carga rápida) → Tap en thumbnail abre imagen completa
+
+**F149-BE - Obtener URL pública de archivo**
+- **Para qué**: URLs directas para archivos públicos o firmadas para privados
+- **Interactúa con**:
+  - F142-BE (si archivo es privado, generar URL firmada)
+  - Minio bucket policies (algunos buckets públicos, otros privados)
+- **Flujos en los que interviene**:
+  1. **Acceso a archivo**:
+     - Si público: Devolver URL directa de Minio
+     - Si privado: Llamar a F142-BE para URL firmada
+     - Cliente recibe URL → Puede acceder al archivo
+
+---
+
+### 🎓 CASOS DE USO COMPLETOS DE MASSTRANSIT
+
+#### Caso de Uso 1: Flujo de Aprobación de Solicitud
+
+**EVENTO: SolicitudAprobadaEvent**
+
+**Publicado por:** F015-BE (Aprobar solicitud)
+
+**Consumers que escuchan:**
+
+```csharp
+// 1. CreateProyectoObraConsumer
+public class SolicitudAprobadaConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        var evento = context.Message;
+
+        // Decide si crear Proyecto u Obra según tipo_servicio
+        if (evento.TipoServicio == "proyecto")
+        {
+            // Llama a F021-BE vía MediatR
+            await _mediator.Send(new CreateProyectoCommand
+            {
+                SolicitudId = evento.SolicitudId
+            });
+        }
+        else if (evento.TipoServicio == "obra")
+        {
+            // Llama a F076-BE vía MediatR
+            await _mediator.Send(new CreateObraCommand
+            {
+                SolicitudId = evento.SolicitudId
+            });
+        }
+    }
+}
+
+// 2. CreateChatGeneralConsumer
+public class CreateChatGeneralConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        // Espera a que proyecto/obra exista (puede usar Saga o retry)
+        await Task.Delay(2000); // O implementar Saga correctamente
+
+        // Llama a F045-BE
+        await _mediator.Send(new CreateChatGeneralCommand
+        {
+            TipoEntidad = context.Message.TipoServicio,
+            EntidadId = context.Message.ProyectoObraId // Debe venir en el evento
+        });
+    }
+}
+
+// 3. CreateFacturaConsumer
+public class CreateFacturaConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        // Llama a F058-BE
+        await _mediator.Send(new CreateFacturaCommand
+        {
+            ProyectoObraId = context.Message.ProyectoObraId,
+            TipoEntidad = context.Message.TipoServicio
+        });
+    }
+}
+
+// 4. SendWelcomeEmailConsumer
+public class SendWelcomeEmailConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        var cliente = await _dbContext.Users
+            .FindAsync(context.Message.IdCliente);
+
+        var emailBody = $"¡Felicidades {cliente.Nombre}! " +
+                       $"Tu solicitud ha sido aprobada y tu {context.Message.TipoServicio} " +
+                       $"ha sido creado. Puedes seguir el progreso desde la app.";
+
+        await _emailService.SendAsync(
+            to: cliente.Email,
+            subject: "Solicitud Aprobada - DConceptos",
+            body: emailBody
+        );
+    }
+}
+
+// 5. NotifyTecnicoConsumer
+public class NotifyTecnicoConsumer : IConsumer<SolicitudAprobadaEvent>
+{
+    public async Task Consume(ConsumeContext<SolicitudAprobadaEvent> context)
+    {
+        // Llama a F125-BE
+        await _mediator.Send(new CreateNotificacionCommand
+        {
+            IdUserDestino = context.Message.IdTecnico,
+            TipoNotificacion = TipoNotificacion.Sistema,
+            Titulo = "Solicitud Aprobada",
+            Mensaje = $"La solicitud {context.Message.CodigoSolicitud} fue aprobada. " +
+                     $"El {context.Message.TipoServicio} ha sido creado.",
+            UrlAccion = $"app://{context.Message.TipoServicio}/{context.Message.ProyectoObraId}"
+        });
+    }
+}
+````
+
+**VENTAJA:**
+
+- F015-BE solo publica evento y retorna inmediatamente
+- No conoce todas las consecuencias de aprobar una solicitud
+- Cada consumer es independiente y puede fallar sin afectar a los demás
+- Fácil agregar nuevos consumers sin modificar F015-BE
+
+---
+
+#### Caso de Uso 2: Procesamiento Asíncrono de Entregables
+
+**EVENTO: EntregableSubidoEvent**
+
+**Publicado por:** F034-BE (Subir entregable)
+
+**Consumers que escuchan:**
+
+```csharp
+// 1. ProcessImageConsumer
+public class ProcessImageConsumer : IConsumer<EntregableSubidoEvent>
+{
+    private readonly IFileStorageService _minioService;
+
+    public async Task Consume(ConsumeContext<EntregableSubidoEvent> context)
+    {
+        var evento = context.Message;
+
+        // Solo procesar si es imagen
+        if (!evento.TipoArchivo.StartsWith("image/"))
+            return;
+
+        // Descargar imagen de Minio
+        var imageStream = await _minioService.DownloadAsync(evento.UrlArchivo);
+
+        // Comprimir con F147-BE
+        var compressedStream = await _imageProcessor.CompressAsync(
+            imageStream,
+            quality: 85
+        );
+
+        // Subir versión comprimida (reemplazar original)
+        await _minioService.UploadAsync(
+            compressedStream,
+            evento.UrlArchivo
+        );
+
+        // Generar thumbnail con F148-BE
+        var thumbnailStream = await _imageProcessor.CreateThumbnailAsync(
+            imageStream,
+            width: 300,
+            height: 300
+        );
+
+        var thumbnailUrl = evento.UrlArchivo.Replace(".jpg", "_thumb.jpg");
+
+        await _minioService.UploadAsync(thumbnailStream, thumbnailUrl);
+
+        // Actualizar registro en BD con URL del thumbnail
+        await _dbContext.Entregables
+            .Where(e => e.Id == evento.EntregableId)
+            .ExecuteUpdateAsync(e => e
+                .SetProperty(x => x.ThumbnailUrl, thumbnailUrl));
+    }
+}
+
+// 2. CreateChatConsumer (si requiere aprobación)
+public class CreateChatEntregableConsumer : IConsumer<EntregableSubidoEvent>
+{
+    public async Task Consume(ConsumeContext<EntregableSubidoEvent> context)
+    {
+        if (!context.Message.RequiereAprobacion)
+            return; // No crear chat si no requiere aprobación
+
+        // Llama a F036-BE
+        await _mediator.Send(new CreateChatEntregableCommand
+        {
+            IdEntregable = context.Message.EntregableId,
+            IdProyecto = context.Message.IdProyecto
+        });
+    }
+}
+
+// 3. NotifyClienteConsumer
+public class NotifyClienteEntregableConsumer : IConsumer<EntregableSubidoEvent>
+{
+    public async Task Consume(ConsumeContext<EntregableSubidoEvent> context)
+    {
+        if (!context.Message.RequiereAprobacion)
+            return;
+
+        // Llama a F125-BE
+        await _mediator.Send(new CreateNotificacionCommand
+        {
+            IdUserDestino = context.Message.IdCliente,
+            TipoNotificacion = TipoNotificacion.AprobacionPendiente,
+            Titulo = "Nueva propuesta disponible",
+            Mensaje = $"El técnico subió: {context.Message.NombreEntregable}. " +
+                     $"Revisa y aprueba.",
+            UrlAccion = $"app://entregable/{context.Message.EntregableId}",
+            BotonAccionTexto = "Ver y Aprobar"
+        });
+    }
+}
+
+// 4. GeneratePreviewConsumer (para PDFs)
+public class GeneratePdfPreviewConsumer : IConsumer<EntregableSubidoEvent>
+{
+    public async Task Consume(ConsumeContext<EntregableSubidoEvent> context)
+    {
+        if (context.Message.TipoArchivo != "application/pdf")
+            return;
+
+        // Generar imagen de primera página del PDF
+        var pdfStream = await _minioService.DownloadAsync(context.Message.UrlArchivo);
+
+        var previewImage = await _pdfProcessor.GeneratePreviewAsync(
+            pdfStream,
+            pageNumber: 1
+        );
+
+        var previewUrl = context.Message.UrlArchivo.Replace(".pdf", "_preview.jpg");
+
+        await _minioService.UploadAsync(previewImage, previewUrl);
+
+        await _dbContext.Entregables
+            .Where(e => e.Id == context.Message.EntregableId)
+            .ExecuteUpdateAsync(e => e
+                .SetProperty(x => x.PreviewUrl, previewUrl));
+    }
+}
+```
+
+**VENTAJA:**
+
+- Upload de entregable es rápido (respuesta inmediata al usuario)
+- Procesamiento pesado (compresión, thumbnails, PDFs) en background
+- User no espera, ve "Procesando..." y recibe notificación cuando está listo
+
+---
+
+#### Caso de Uso 3: Generación de Cortes de Pago (Obras)
+
+**EVENTO: CortePagoGeneradoEvent**
+
+**Publicado por:** F110-BE (Crear corte de pago)
+
+**Consumers que escuchan:**
+
+```csharp
+// 1. GeneratePdfCorteConsumer
+public class GeneratePdfCorteConsumer : IConsumer<CortePagoGeneradoEvent>
+{
+    private readonly IPdfGeneratorService _pdfGenerator;
+
+    public async Task Consume(ConsumeContext<CortePagoGeneradoEvent> context)
+    {
+        var evento = context.Message;
+
+        // Obtener datos completos del corte con F115-BE
+        var corteDetail = await _mediator.Send(
+            new GetDetalleCorteQuery(evento.IdCorte)
+        );
+
+        // Generar PDF con:
+        // - Header con logo
+        // - Información de cliente y obra
+        // - Desglose por tipo de actividad
+        // - Lista de actividades incluidas con fotos
+        // - Cálculo detallado del porcentaje
+        // - Monto a pagar
+        var pdfStream = await _pdfGenerator.GenerateCorteReportAsync(corteDetail);
+
+        // Subir a Minio con F141-BE
+        var pdfUrl = await _minioService.UploadAsync(
+            pdfStream,
+            bucketName: "recibos",
+            fileName: $"corte_{evento.CodigoCorte}.pdf"
+        );
+
+        // Actualizar registro del corte con URL del PDF
+        await _dbContext.CortesPago
+            .Where(c => c.Id == evento.IdCorte)
+            .ExecuteUpdateAsync(c => c
+                .SetProperty(x => x.PdfUrl, pdfUrl));
+
+        _logger.LogInformation(
+            "PDF del corte {CodigoCorte} generado exitosamente",
+            evento.CodigoCorte
+        );
+    }
+}
+
+// 2. NotifyClienteCorteConsumer
+public class NotifyClienteCorteConsumer : IConsumer<CortePagoGeneradoEvent>
+{
+    public async Task Consume(ConsumeContext<CortePagoGeneradoEvent> context)
+    {
+        // Esperar a que PDF esté listo
+        await Task.Delay(5000); // O implementar con Saga/Polling
+
+        // Llama a F125-BE
+        await _mediator.Send(new CreateNotificacionCommand
+        {
+            IdUserDestino = context.Message.IdCliente,
+            TipoNotificacion = TipoNotificacion.CortePago,
+            Titulo = $"Corte de pago #{context.Message.NumeroCorte}",
+            Mensaje = $"Nuevo corte disponible por ${context.Message.MontoCor:N2} " +
+                     $"({context.Message.PorcentajeEjecutado}% de avance). " +
+                     $"Revisa las evidencias.",
+            UrlAccion = $"app://corte/{context.Message.IdCorte}",
+            BotonAccionTexto = "Revisar y Pagar"
+        });
+    }
+}
+
+// 3. SendEmailWithPdfConsumer
+public class SendEmailCorteConsumer : IConsumer<CortePagoGeneradoEvent>
+{
+    public async Task Consume(ConsumeContext<CortePagoGeneradoEvent> context)
+    {
+        // Esperar a que PDF esté generado
+        var maxRetries = 10;
+        string pdfUrl = null;
+
+        for (int i = 0; i < maxRetries; i++)
+        {
+            var corte = await _dbContext.CortesPago.FindAsync(context.Message.IdCorte);
+            if (!string.IsNullOrEmpty(corte.PdfUrl))
+            {
+                pdfUrl = corte.PdfUrl;
+                break;
+            }
+            await Task.Delay(2000);
+        }
+
+        if (pdfUrl == null)
+        {
+            _logger.LogWarning("PDF no generado después de reintentos");
+            return;
+        }
+
+        // Descargar PDF de Minio
+        var pdfStream = await _minioService.DownloadAsync(pdfUrl);
+
+        var cliente = await _dbContext.Users
+            .FindAsync(context.Message.IdCliente);
+
+        // Enviar email con PDF adjunto
+        await _emailService.SendWithAttachmentAsync(
+            to: cliente.Email,
+            subject: $"Corte de Pago #{context.Message.NumeroCorte} - {context.Message.CodigoObra}",
+            body: $"Estimado {cliente.Nombre},<br><br>" +
+                 $"Adjunto encontrarás el corte de pago #{context.Message.NumeroCorte} " +
+                 $"correspondiente al {context.Message.PorcentajeEjecutado}% de avance de tu obra.<br>" +
+                 $"Monto a pagar: ${context.Message.MontoCorte:N2}<br><br>" +
+                 $"Puedes revisar las evidencias fotográficas y pagar desde la app.",
+            attachmentStream: pdfStream,
+            attachmentFileName: $"Corte_{context.Message.CodigoCorte}.pdf"
+        );
+    }
+}
+
+// 4. CreateItemFacturaConsumer
+public class CreateItemFacturaCorteConsumer : IConsumer<CortePagoGeneradoEvent>
+{
+    public async Task Consume(ConsumeContext<CortePagoGeneradoEvent> context)
+    {
+        // Llama a F121-BE para crear item de factura vinculado
+        await _mediator.Send(new CreateItemFacturaCommand
+        {
+            IdFactura = context.Message.IdFactura,
+            TipoItem = TipoItemFactura.CorteObra,
+            NumeroPago = context.Message.NumeroCorte,
+            Concepto = $"Corte #{context.Message.NumeroCorte} - " +
+                      $"{context.Message.PorcentajeEjecutado}% de avance",
+            Monto = context.Message.MontoCorte,
+            Porcentaje = context.Message.PorcentajeEjecutado,
+            Estado = EstadoItemFactura.Pendiente
+        });
+    }
+}
+```
+
+**VENTAJA:**
+
+- Generación de PDF pesada (con múltiples fotos) no bloquea la respuesta
+- Cliente recibe corte inmediatamente
+- PDF se genera en background
+- Email se envía cuando PDF está listo
+- Sistema escalable (múltiples consumers en paralelo)
+
+---
+
+#### Caso de Uso 4: Sincronización con Sistema Externo
+
+**EVENTO: UserCreadoEvent**
+
+**Publicado por:** F001-BE (Registro de usuario)
+
+**Consumers que escuchan:**
+
+```csharp
+// 1. SyncWithTiendaConceptoConsumer
+public class SyncUserTiendaConceptoConsumer : IConsumer<UserCreadoEvent>
+{
+    private readonly ITiendaConceptoApiService _tiendaConceptoApi;
+    private readonly ILogger<SyncUserTiendaConceptoConsumer> _logger;
+
+    public async Task Consume(ConsumeContext<UserCreadoEvent> context)
+    {
+        var evento = context.Message;
+
+        try
+        {
+            // Llamar a API externa de Tienda Concepto
+            var response = await _tiendaConceptoApi.CreateOrUpdateUserAsync(new
+            {
+                IdInterno = evento.IdUser,
+                Email = evento.Email,
+                Nombre = evento.NombreCompleto,
+                Telefono = evento.Telefono,
+                Rol = evento.Rol
+            });
+
+            // Guardar ID externo en nuestro sistema
+            await _dbContext.Users
+                .Where(u => u.Id == evento.IdUser)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(x => x.TiendaConceptoId, response.IdExterno));
+
+            _logger.LogInformation(
+                "User {IdUser} sincronizado con Tienda Concepto. ID Externo: {IdExterno}",
+                evento.IdUser,
+                response.IdExterno
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Error al sincronizar usuario {IdUser} con Tienda Concepto",
+                evento.IdUser
+            );
+
+            // MassTransit reintentará automáticamente (configurar retry policy)
+            throw;
+        }
+    }
+}
+
+// 2. SendWelcomeEmailConsumer
+public class SendWelcomeEmailUserConsumer : IConsumer<UserCreadoEvent>
+{
+    public async Task Consume(ConsumeContext<UserCreadoEvent> context)
+    {
+        var emailBody = $@"
+            <h2>¡Bienvenido a DConceptos, {context.Message.NombreCompleto}!</h2>
+            <p>Tu cuenta ha sido creada exitosamente.</p>
+            <p>Puedes iniciar sesión en la app móvil con tu email: {context.Message.Email}</p>
+            <p>Comienza creando tu primera solicitud de servicio.</p>
+        ";
+
+        await _emailService.SendAsync(
+            to: context.Message.Email,
+            subject: "Bienvenido a DConceptos",
+            body: emailBody
+        );
+    }
+}
+
+// 3. CreateDefaultPreferencesConsumer
+public class CreateDefaultPreferencesConsumer : IConsumer<UserCreadoEvent>
+{
+    public async Task Consume(ConsumeContext<UserCreadoEvent> context)
+    {
+        // Crear preferencias por defecto del usuario
+        var defaultPreferences = new
+        {
+            NotificacionesPush = true,
+            NotificacionesEmail = true,
+            NotificacionesAprobaciones = true,
+            NotificacionesMensajes = true,
+            NotificacionesPagos = true
+        };
+
+        await _dbContext.Users
+            .Where(u => u.Id == context.Message.IdUser)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.PreferenciasNotificacion,
+                           JsonSerializer.Serialize(defaultPreferences)));
+    }
+}
+```
+
+**VENTAJA:**
+
+- Registro de usuario es rápido
+- Sincronización con API externa en background (puede tardar)
+- Si API externa falla, MassTransit reintenta automáticamente
+- No afecta la experiencia del usuario
+
+---
+
+#### Caso de Uso 5: Flujo de Aprobación de Entregable (Saga Pattern)
+
+**Para flujos más complejos con múltiples pasos que dependen unos de otros:**
+
+```csharp
+// Saga State
+public class AprobacionEntregableSagaState : SagaStateMachineInstance
+{
+    public Guid CorrelationId { get; set; }
+    public string CurrentState { get; set; }
+
+    public int IdEntregable { get; set; }
+    public int IdCliente { get; set; }
+    public int IdTecnico { get; set; }
+    public int IdProyecto { get; set; }
+    public int IdChat { get; set; }
+    public bool EntregableAprobado { get; set; }
+    public bool ChatArchivado { get; set; }
+    public bool SubfaseCompletada { get; set; }
+}
+
+// Saga State Machine
+public class AprobacionEntregableSaga : MassTransitStateMachine<AprobacionEntregableSagaState>
+{
+    public State EntregableSubido { get; private set; }
+    public State ChatCreado { get; private set; }
+    public State ClienteNotificado { get; private set; }
+    public State Aprobado { get; private set; }
+    public State Completado { get; private set; }
+
+    public Event<EntregableSubidoEvent> EntregableSubidoEvent { get; private set; }
+    public Event<ChatCreadoEvent> ChatCreadoEvent { get; private set; }
+    public Event<NotificacionEnviadaEvent> NotificacionEnviadaEvent { get; private set; }
+    public Event<EntregableAprobadoEvent> EntregableAprobadoEvent { get; private set; }
+
+    public AprobacionEntregableSaga()
+    {
+        InstanceState(x => x.CurrentState);
+
+        Initially(
+            When(EntregableSubidoEvent)
+                .Then(context =>
+                {
+                    context.Saga.IdEntregable = context.Message.IdEntregable;
+                    context.Saga.IdCliente = context.Message.IdCliente;
+                    context.Saga.IdTecnico = context.Message.IdTecnico;
+                    context.Saga.IdProyecto = context.Message.IdProyecto;
+                })
+                .TransitionTo(EntregableSubido)
+                .Publish(context => new CreateChatEntregableCommand
+                {
+                    IdEntregable = context.Saga.IdEntregable
+                })
+        );
+
+        During(EntregableSubido,
+            When(ChatCreadoEvent)
+                .Then(context =>
+                {
+                    context.Saga.IdChat = context.Message.IdChat;
+                })
+                .TransitionTo(ChatCreado)
+                .Publish(context => new SendNotificacionCommand
+                {
+                    IdUser = context.Saga.IdCliente,
+                    Tipo = TipoNotificacion.AprobacionPendiente,
+                    IdEntregable = context.Saga.IdEntregable
+                })
+        );
+
+        During(ChatCreado,
+            When(NotificacionEnviadaEvent)
+                .TransitionTo(ClienteNotificado)
+        );
+
+        During(ClienteNotificado,
+            When(EntregableAprobadoEvent)
+                .Then(context =>
+                {
+                    context.Saga.EntregableAprobado = true;
+                })
+                .TransitionTo(Aprobado)
+                .PublishAsync(context => context.Init<ArchiveChatCommand>(new
+                {
+                    IdChat = context.Saga.IdChat
+                }))
+                .PublishAsync(context => context.Init<CompleteSubfaseCommand>(new
+                {
+                    IdEntregable = context.Saga.IdEntregable
+                }))
+        );
+
+        During(Aprobado,
+            When(ChatArchivadoEvent)
+                .Then(context => context.Saga.ChatArchivado = true)
+                .IfElse(context => context.Saga.SubfaseCompletada,
+                    then => then.TransitionTo(Completado).Finalize(),
+                    @else => @else.TransitionTo(Aprobado))
+        );
+
+        During(Aprobado,
+            When(SubfaseCompletadaEvent)
+                .Then(context => context.Saga.SubfaseCompletada = true)
+                .IfElse(context => context.Saga.ChatArchivado,
+                    then => then.TransitionTo(Completado).Finalize(),
+                    @else => @else.TransitionTo(Aprobado))
+        );
+
+        SetCompletedWhenFinalized();
+    }
+}
+```
+
+**VENTAJA de Sagas:**
+
+- Coordina flujos complejos con múltiples pasos
+- Mantiene estado entre eventos
+- Maneja compensaciones si algo falla
+- Asegura consistencia eventual
+
+---
+
+### ⏰ CASOS DE USO COMPLETOS DE QUARTZ.NET
+
+#### Job 1: MarkVencidoPagosJob
+
+```csharp
+// Job Implementation
+[DisallowConcurrentExecution] // Prevenir ejecuciones simultáneas
+public class MarkVencidoPagosJob : IJob
+{
+    private readonly IServiceScopeFactory _serviceScopeFactory;
+    private readonly ILogger<MarkVencidoPagosJob> _logger;
+
+    public MarkVencidoPagosJob(
+        IServiceScopeFactory serviceScopeFactory,
+        ILogger<MarkVencidoPagosJob> logger)
+    {
+        _serviceScopeFactory = serviceScopeFactory;
+        _logger = logger;
+    }
+
+    public async Task Execute(IJobExecutionContext context)
+    {
+        _logger.LogInformation("MarkVencidoPagosJob iniciado a las {Time}", DateTime.Now);
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+        try
+        {
+            // F071-BE: Detectar pagos vencidos
+            var pagosVencidos = await dbContext.ItemsFactura
+                .Where(item =>
+                    item.Estado == EstadoItemFactura.Pendiente &&
+                    item.FechaLimite < DateTime.UtcNow)
+                .ToListAsync();
+
+            _logger.LogInformation(
+                "Se encontraron {Count} pagos vencidos",
+                pagosVencidos.Count
+            );
+
+            foreach (var item in pagosVencidos)
+            {
+                // Actualizar estado a vencido
+                item.Estado = EstadoItemFactura.Vencido;
+
+                // F125-BE: Notificar al cliente
+                await mediator.Send(new CreateNotificacionCommand
+                {
+                    IdUserDestino = item.Factura.IdCliente,
+                    TipoNotificacion = TipoNotificacion.PagoVencido,
+                    Titulo = "Pago Vencido",
+                    Mensaje = $"⚠️ El pago de ${item.Monto:N2} ha vencido. " +
+                             $"Tu proyecto puede ser pausado.",
+                    IdProyecto = item.Factura.IdProyecto,
+                    UrlAccion = $"app://pago/{item.Id}",
+                    BotonAccionTexto = "Pagar Ahora"
+                });
+
+                // F033-BE: Registrar en historial
+                await mediator.Send(new RegistrarEventoHistorialCommand
+                {
+                    IdUser = item.Factura.IdCliente,
+                    TipoEntidad = "pago",
+                    IdEntidad = item.Id,
+                    TipoEvento = TipoEvento.Sistema,
+                    Accion = "pago_vencido",
+                    Descripcion = $"Pago #{item.NumeroPago} marcado como vencido"
+                });
+
+                // Opcional: Pausar proyecto si política lo requiere
+                if (item.Factura.IdProyecto.HasValue)
+                {
+                    var proyecto = await dbContext.Proyectos
+                        .FindAsync(item.Factura.IdProyecto.Value);
+
+                    if (proyecto != null && proyecto.EstadoGeneral != EstadoProyecto.Completado)
+                    {
+                        proyecto.EstadoGeneral = EstadoProyecto.PagoPendiente;
+
+                        // Notificar al técnico también
+                        await mediator.Send(new CreateNotificacionCommand
+                        {
+                            IdUserDestino = proyecto.IdTecnicoResponsable,
+                            TipoNotificacion = TipoNotificacion.Sistema,
+                            Titulo = "Cliente con Pago Vencido",
+                            Mensaje = $"El cliente {proyecto.Cliente.Nombre} tiene un pago vencido. " +
+                                     $"Proyecto pausado temporalmente.",
+                            IdProyecto = proyecto.Id
+                        });
+                    }
+                }
+            }
+
+            await dbContext.SaveChangesAsync();
+
+            _logger.LogInformation(
+                "MarkVencidoPagosJob completado. {Count} pagos actualizados",
+                pagosVencidos.Count
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error en MarkVencidoPagosJob");
+            throw; // Quartz registrará el error
+        }
+    }
+}
+
+// Job Configuration en Program.cs
+services.AddQuartz(q =>
+{
+    // Crear JobKey
+    var jobKey = new JobKey("MarkVencidoPagosJob");
+
+    // Configurar Job
+    q.AddJob<MarkVencidoPagosJob>(opts => opts
+        .WithIdentity(jobKey)
+        .WithDescription("Marca pagos como vencidos diariamente"));
+
+    // Configurar Trigger (Cron: Todos los días a las 2:00 AM)
+    q.AddTrigger(opts => opts
+        .ForJob(jobKey)
+        .WithIdentity("MarkVencidoPagosJob-trigger")
+        .WithCronSchedule("0 0 2 * * ?") // seg min hora día mes díasemana
+        .WithDescription("Ejecutar diariamente a las 2 AM"));
+});
+```
+
+**PROPÓSITO:** Detectar y notificar pagos vencidos automáticamente
+**SCHEDULE:** Diario a las 2:00 AM
+**INTERACCIONES:** F071-BE, F125-BE, F033-BE
+
+---
+
+#### Job 2: SendPaymentRemindersJob
+
+```csharp
+[DisallowConcurrentExecution]
+public class SendPaymentRemindersJob : IJob
+{
+    private readonly IServiceScopeFactory _serviceScopeFactory;
+    private readonly ILogger<SendPaymentRemindersJob> _logger;
+    private readonly IConfiguration _configuration;
+
+    public async Task Execute(IJobExecutionContext context)
+    {
+        _logger.LogInformation("SendPaymentRemindersJob iniciado");
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+        // F065-BE: Obtener configuración de días de alerta
+        var diasAlerta = _configuration.GetValue<int>("Pagos:DiasAlertaPago", 3);
+
+        var fechaLimite = DateTime.UtcNow.AddDays(diasAlerta);
+
+        var pagosProximos = await dbContext.ItemsFactura
+            .Include(i => i.Factura)
+                .ThenInclude(f => f.Cliente)
+            .Include(i => i.Factura.Proyecto)
+            .Where(item =>
+                item.Estado == EstadoItemFactura.Pendiente &&
+                item.FechaLimite >= DateTime.UtcNow &&
+                item.FechaLimite <= fechaLimite)
+            .ToListAsync();
+
+        _logger.LogInformation(
+            "Se encontraron {Count} pagos próximos a vencer en {Dias} días",
+            pagosProximos.Count,
+            diasAlerta
+        );
+
+        foreach (var item in pagosProximos)
+        {
+            var diasRestantes = (item.FechaLimite.Value - DateTime.UtcNow).Days;
+
+            // F125-BE: Crear notificación
+            await mediator.Send(new CreateNotificacionCommand
+            {
+                IdUserDestino = item.Factura.IdCliente,
+                TipoNotificacion = TipoNotificacion.PagoProximo,
+                Titulo = "Recordatorio de Pago",
+                Mensaje = $"Tu pago de ${item.Monto:N2} vence en {diasRestantes} día(s). " +
+                         $"Realiza tu pago para continuar con tu proyecto.",
+                IdProyecto = item.Factura.IdProyecto,
+                IdObra = item.Factura.IdObra,
+                UrlAccion = $"app://pago/{item.Id}",
+                BotonAccionTexto = "Pagar Ahora"
+            });
+
+            // También enviar email recordatorio
+            var emailBody = $@"
+                <h2>Hola {item.Factura.Cliente.Nombre},</h2>
+                <p>Te recordamos que tienes un pago pendiente:</p>
+                <ul>
+                    <li><strong>Concepto:</strong> {item.Concepto}</li>
+                    <li><strong>Monto:</strong> ${item.Monto:N2}</li>
+                    <li><strong>Vence en:</strong> {diasRestantes} día(s)</li>
+                </ul>
+                <p>Puedes realizar el pago desde la app DConceptos.</p>
+            ";
+
+            await _emailService.SendAsync(
+                to: item.Factura.Cliente.Email,
+                subject: $"Recordatorio de Pago - DConceptos",
+                body: emailBody
+            );
+
+            _logger.LogInformation(
+                "Recordatorio enviado a cliente {ClienteId} para pago {ItemId}",
+                item.Factura.IdCliente,
+                item.Id
+            );
+        }
+
+        _logger.LogInformation("SendPaymentRemindersJob completado");
+    }
+}
+
+// Configuration
+q.AddJob<SendPaymentRemindersJob>(opts => opts
+    .WithIdentity("SendPaymentRemindersJob")
+    .WithDescription("Envía recordatorios de pagos próximos a vencer"));
+
+q.AddTrigger(opts => opts
+    .ForJob("SendPaymentRemindersJob")
+    .WithIdentity("SendPaymentRemindersJob-trigger")
+    .WithCronSchedule("0 0 8 * * ?") // Diario a las 8:00 AM
+    .WithDescription("Ejecutar diariamente a las 8 AM"));
+```
+
+**PROPÓSITO:** Recordatorios de pagos próximos a vencer (3 días antes)
+**SCHEDULE:** Diario a las 8:00 AM
+**INTERACCIONES:** F065-BE, F125-BE, Email service
+
+---
+
+#### Job 3: GenerateWeeklyReportsJob
+
+```csharp
+[DisallowConcurrentExecution]
+public class GenerateWeeklyReportsJob : IJob
+{
+    public async Task Execute(IJobExecutionContext context)
+    {
+        _logger.LogInformation("GenerateWeeklyReportsJob iniciado");
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var pdfGenerator = scope.ServiceProvider.GetRequiredService<IPdfGeneratorService>();
+
+        var inicioSemana = DateTime.UtcNow.AddDays(-7);
+
+        // Estadísticas de la semana
+        var stats = new
+        {
+            ProyectosActivos = await dbContext.Proyectos
+                .CountAsync(p => p.EstadoGeneral == EstadoProyecto.EnProgreso),
+
+            ObrasActivas = await dbContext.Obras
+                .CountAsync(o => o.EstadoGeneral == EstadoObra.EnEjecucion),
+
+            SolicitudesNuevas = await dbContext.Solicitudes
+                .CountAsync(s => s.FechaCreacion >= inicioSemana),
+
+            ProyectosCompletados = await dbContext.Proyectos
+                .CountAsync(p =>
+                    p.EstadoGeneral == EstadoProyecto.Completado &&
+                    p.FechaFinReal >= inicioSemana),
+
+            ObrasCompletadas = await dbContext.Obras
+                .CountAsync(o =>
+                    o.EstadoGeneral == EstadoObra.Completada &&
+                    o.FechaFinReal >= inicioSemana),
+
+            PagosRecibidos = await dbContext.TransaccionesPago
+                .Where(t =>
+                    t.EstadoTransaccion == EstadoTransaccion.Completado &&
+                    t.FechaTransaccion >= inicioSemana)
+                .SumAsync(t => t.Monto),
+
+            PagosVencidos = await dbContext.ItemsFactura
+                .CountAsync(i => i.Estado == EstadoItemFactura.Vencido),
+
+            AprobacionesPendientes = await dbContext.Entregables
+                .CountAsync(e =>
+                    e.RequiereAprobacion &&
+                    e.EstadoAprobacion == EstadoAprobacion.Pendiente)
+        };
+
+        // Generar PDF del reporte
+        var pdfContent = await pdfGenerator.GenerateWeeklyReportAsync(stats);
+
+        // Guardar en Minio
+        var fileName = $"reporte_semanal_{DateTime.UtcNow:yyyy-MM-dd}.pdf";
+        var pdfUrl = await _minioService.UploadAsync(
+            pdfContent,
+            bucketName: "reportes",
+            fileName: fileName
+        );
+
+        // Obtener admins
+        var admins = await dbContext.Users
+            .Where(u => u.Rol == RolUser.Admin || u.Rol == RolUser.SuperAdmin)
+            .ToListAsync();
+
+        // Enviar email a cada admin con PDF adjunto
+        foreach (var admin in admins)
+        {
+            var emailBody = $@"
+                <h2>Reporte Semanal - DConceptos</h2>
+                <p>Semana del {inicioSemana:dd/MM/yyyy} al {DateTime.UtcNow:dd/MM/yyyy}</p>
+                <h3>Resumen:</h3>
+                <ul>
+                    <li>Proyectos Activos: {stats.ProyectosActivos}</li>
+                    <li>Obras Activas: {stats.ObrasActivas}</li>
+                    <li>Solicitudes Nuevas: {stats.SolicitudesNuevas}</li>
+                    <li>Proyectos Completados: {stats.ProyectosCompletados}</li>
+                    <li>Obras Completadas: {stats.ObrasCompletadas}</li>
+                    <li>Ingresos de la Semana: ${stats.PagosRecibidos:N2}</li>
+                    <li>⚠️ Pagos Vencidos: {stats.PagosVencidos}</li>
+                    <li>Aprobaciones Pendientes: {stats.AprobacionesPendientes}</li>
+                </ul>
+                <p>Encuentra el reporte detallado en el PDF adjunto.</p>
+            ";
+
+            await _emailService.SendWithAttachmentAsync(
+                to: admin.Email,
+                subject: "Reporte Semanal - DConceptos",
+                body: emailBody,
+                attachmentStream: pdfContent,
+                attachmentFileName: fileName
+            );
+        }
+
+        _logger.LogInformation(
+            "Reporte semanal generado y enviado a {Count} admins",
+            admins.Count
+        );
+    }
+}
+
+// Configuration
+q.AddJob<GenerateWeeklyReportsJob>(opts => opts
+    .WithIdentity("GenerateWeeklyReportsJob"));
+
+q.AddTrigger(opts => opts
+    .ForJob("GenerateWeeklyReportsJob")
+    .WithCronSchedule("0 0 6 ? * MON") // Lunes a las 6 AM
+    .WithDescription("Ejecutar cada lunes a las 6 AM"));
+```
+
+**PROPÓSITO:** Generar reporte semanal para administradores
+**SCHEDULE:** Lunes a las 6:00 AM (semanal)
+**INTERACCIONES:** Estadísticas de BD, PDF generation, Email service
+
+---
+
+#### Job 4: AutoArchiveCompletedProjectsJob
+
+```csharp
+[DisallowConcurrentExecution]
+public class AutoArchiveCompletedProjectsJob : IJob
+{
+    public async Task Execute(IJobExecutionContext context)
+    {
+        _logger.LogInformation("AutoArchiveCompletedProjectsJob iniciado");
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+        var fechaLimite = DateTime.UtcNow.AddMonths(-6);
+
+        // Proyectos completados hace más de 6 meses
+        var proyectosParaArchivar = await dbContext.Proyectos
+            .Include(p => p.Cliente)
+            .Where(p =>
+                p.EstadoGeneral == EstadoProyecto.Completado &&
+                p.FechaFinReal.HasValue &&
+                p.FechaFinReal.Value < fechaLimite &&
+                !p.Archivado)
+            .ToListAsync();
+
+        var obrasParaArchivar = await dbContext.Obras
+            .Include(o => o.Cliente)
+            .Where(o =>
+                o.EstadoGeneral == EstadoObra.Completada &&
+                o.FechaFinReal.HasValue &&
+                o.FechaFinReal.Value < fechaLimite &&
+                !o.Archivado)
+            .ToListAsync();
+
+        _logger.LogInformation(
+            "Se archivarán {ProyectosCount} proyectos y {ObrasCount} obras",
+            proyectosParaArchivar.Count,
+            obrasParaArchivar.Count
+        );
+
+        // Archivar proyectos
+        foreach (var proyecto in proyectosParaArchivar)
+        {
+            proyecto.Archivado = true;
+            proyecto.FechaArchivado = DateTime.UtcNow;
+
+            // Notificar al cliente
+            await mediator.Send(new CreateNotificacionCommand
+            {
+                IdUserDestino = proyecto.IdCliente,
+                TipoNotificacion = TipoNotificacion.Sistema,
+                Titulo = "Proyecto Archivado",
+                Mensaje = $"El proyecto '{proyecto.NombreProyecto}' completado hace más de 6 meses " +
+                         $"ha sido archivado automáticamente. Puedes verlo en la sección de Archivados.",
+                IdProyecto = proyecto.Id
+            });
+        }
+
+        // Archivar obras
+        foreach (var obra in obrasParaArchivar)
+        {
+            obra.Archivado = true;
+            obra.FechaArchivado = DateTime.UtcNow;
+
+            await mediator.Send(new CreateNotificacionCommand
+            {
+                IdUserDestino = obra.IdCliente,
+                TipoNotificacion = TipoNotificacion.Sistema,
+                Titulo = "Obra Archivada",
+                Mensaje = $"La obra '{obra.NombreObra}' completada hace más de 6 meses " +
+                         $"ha sido archivada automáticamente.",
+                IdObra = obra.Id
+            });
+        }
+
+        await dbContext.SaveChangesAsync();
+
+        _logger.LogInformation(
+            "AutoArchiveCompletedProjectsJob completado. " +
+            "{TotalCount} elementos archivados",
+            proyectosParaArchivar.Count + obrasParaArchivar.Count
+        );
+    }
+}
+
+// Configuration
+q.AddJob<AutoArchiveCompletedProjectsJob>(opts => opts
+    .WithIdentity("AutoArchiveCompletedProjectsJob"));
+
+q.AddTrigger(opts => opts
+    .ForJob("AutoArchiveCompletedProjectsJob")
+    .WithCronSchedule("0 0 3 1 * ?") // Primer día del mes a las 3 AM
+    .WithDescription("Ejecutar el primer día de cada mes"));
+```
+
+**PROPÓSITO:** Archivar automáticamente proyectos/obras completados hace > 6 meses
+**SCHEDULE:** Primer día del mes a las 3:00 AM (mensual)
+**INTERACCIONES:** F027-BE (archivar), F125-BE (notificaciones)
+
+---
+
+#### Job 5: VerifyMinioIntegrityJob
+
+```csharp
+[DisallowConcurrentExecution]
+public class VerifyMinioIntegrityJob : IJob
+{
+    public async Task Execute(IJobExecutionContext context)
+    {
+        _logger.LogInformation("VerifyMinioIntegrityJob iniciado");
+
+        using var scope = _serviceScopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var minioService = scope.ServiceProvider.GetRequiredService<IFileStorageService>();
+
+        var erroresEncontrados = new List<string>();
+
+        // Verificar muestra aleatoria (10% de archivos)
+        var totalArchivos = await dbContext.Entregables.CountAsync() +
+                           await dbContext.SolicitudArchivos.CountAsync() +
+                           await dbContext.AnexosActividad.CountAsync();
+
+        var sampleSize = (int)(totalArchivos * 0.1);
+
+        _logger.LogInformation(
+            "Verificando muestra de {SampleSize} archivos de {Total}",
+            sampleSize,
+            totalArchivos
+        );
+
+        // Verificar entregables
+        var entregablesSample = await dbContext.Entregables
+            .OrderBy(e => Guid.NewGuid()) // Random
+            .Take(sampleSize / 3)
+            .ToListAsync();
+
+        foreach (var entregable in entregablesSample)
+        {
+            var exists = await minioService.ExistsAsync(entregable.UrlArchivo);
+
+            if (!exists)
+            {
+                var error = $"Entregable {entregable.Id}: Archivo no encontrado en Minio - {entregable.UrlArchivo}";
+                erroresEncontrados.Add(error);
+                _logger.LogError(error);
+            }
+        }
+
+        // Verificar archivos de solicitudes
+        var solicitudArchivosSample = await dbContext.SolicitudArchivos
+            .OrderBy(s => Guid.NewGuid())
+            .Take(sampleSize / 3)
+            .ToListAsync();
+
+        foreach (var archivo in solicitudArchivosSample)
+        {
+            var exists = await minioService.ExistsAsync(archivo.UrlArchivo);
+
+            if (!exists)
+            {
+                var error = $"SolicitudArchivo {archivo.Id}: Archivo no encontrado - {archivo.UrlArchivo}";
+                erroresEncontrados.Add(error);
+                _logger.LogError(error);
+            }
+        }
+
+        // Verificar anexos de actividades
+        var anexosSample = await dbContext.AnexosActividad
+            .OrderBy(a => Guid.NewGuid())
+            .Take(sampleSize / 3)
+            .ToListAsync();
+
+        foreach (var anexo in anexosSample)
+        {
+            var exists = await minioService.ExistsAsync(anexo.UrlArchivo);
+
+            if (!exists)
+            {
+                var error = $"AnexoActividad {anexo.Id}: Archivo no encontrado - {anexo.UrlArchivo}";
+                erroresEncontrados.Add(error);
+                _logger.LogError(error);
+            }
+        }
+
+        // Si hay errores críticos, notificar a admins
+        if (erroresEncontrados.Any())
+        {
+            var admins = await dbContext.Users
+                .Where(u => u.Rol == RolUser.Admin || u.Rol == RolUser.SuperAdmin)
+                .ToListAsync();
+
+            var emailBody = $@"
+                <h2>⚠️ Alerta: Problemas de Integridad en Minio</h2>
+                <p>Se detectaron {erroresEncontrados.Count} archivos faltantes:</p>
+                <ul>
+                    {string.Join("", erroresEncontrados.Take(20).Select(e => $"<li>{e}</li>"))}
+                    {(erroresEncontrados.Count > 20 ? $"<li>... y {erroresEncontrados.Count - 20} más</li>" : "")}
+                </ul>
+                <p>Es necesario revisar y restaurar desde backups.</p>
+            ";
+
+            foreach (var admin in admins)
+            {
+                await _emailService.SendAsync(
+                    to: admin.Email,
+                    subject: "⚠️ Alerta Crítica: Archivos Faltantes en Minio",
+                    body: emailBody
+                );
+            }
+
+            _logger.LogCritical(
+                "Se detectaron {Count} archivos faltantes en Minio. Admins notificados.",
+                erroresEncontrados.Count
+            );
+        }
+        else
+        {
+            _logger.LogInformation("Verificación de integridad completada. No se encontraron problemas.");
+        }
+    }
+}
+
+// Configuration
+q.AddJob<VerifyMinioIntegrityJob>(opts => opts
+    .WithIdentity("VerifyMinioIntegrityJob"));
+
+q.AddTrigger(opts => opts
+    .ForJob("VerifyMinioIntegrityJob")
+    .WithSimpleSchedule(x => x
+        .WithIntervalInMinutes(30)
+        .RepeatForever())
+    .WithDescription("Ejecutar cada 30 minutos"));
+```
+
+**PROPÓSITO:** Verificar integridad de archivos en Minio (detectar archivos perdidos)
+**SCHEDULE:** Cada 30 minutos
+**INTERACCIONES:** Minio, Email alerts a admins
+
+---
+
+### ✅ CRITERIOS DE ACEPTACIÓN FINALES
+
+Al completar esta guía deberás tener:
+
+1. ✅ **Solución .NET 8 completa** con todas las funcionalidades implementadas
+2. ✅ **Base de datos SQL Server** con migrations y seeding (SUPERADMIN, fases maestras, tipos de actividad)
+3. ✅ **API RESTful documentada** con Swagger
+4. ✅ **Clean Architecture implementada** con capas claramente separadas
+5. ✅ **CQRS con MediatR** para todos los casos de uso
+6. ✅ **DDD aplicado** con entidades ricas, value objects y domain events
+7. ✅ **MassTransit configurado** con RabbitMQ y 5 consumers reales funcionando
+8. ✅ **Quartz.NET configurado** con 5 jobs programados funcionando
+9. ✅ **Minio integrado** para almacenamiento de archivos
+10. ✅ **SignalR hubs** para notificaciones y chat en tiempo real
+11. ✅ **JWT authentication** completa con roles
+12. ✅ **FluentValidation** en todos los Commands y Queries
+13. ✅ **Result Pattern** para manejo de errores sin excepciones
+14. ✅ **Serilog** configurado con structured logging
+15. ✅ **Polly** para resiliencia en llamadas externas
+16. ✅ **Código completamente comentado** línea por línea
+17. ✅ **Documentación exhaustiva** de cada decisión arquitectónica
+18. ✅ **Comprensión profunda** de Clean Architecture aplicada a un caso real
+
+---
+
+### 🚀 INSTRUCCIONES DE INICIO
+
+**Comienza generando la PARTE 1 de la guía:**
+
+#### Parte 1: Fundamentos y Configuración
+
+- Introducción a Clean Architecture en contexto de DConceptos
+- Explicación de cada capa con ejemplos del dominio
+- Creación de la solución y proyectos en Visual Studio
+- Configuración de dependencias entre proyectos
+- Setup inicial de todas las librerías (EF Core, MediatR, MassTransit, Quartz, etc.)
+- Configuración de Program.cs con Dependency Injection
+- Configuración de appsettings.json
+
+**Cuando termines la Parte 1, solicita las siguientes partes:**
+
+- Parte 2: Capa de Dominio
+- Parte 3: Capa de Aplicación (Users y Solicitudes)
+- Parte 4: Capa de Aplicación (Proyectos, Entregables, Chats)
+- Parte 5: Capa de Aplicación (Pagos, Obras, Notificaciones)
+- Parte 6: Capa de Infraestructura
+- Parte 7: Capa de API/Presentación
+- Parte 8: MassTransit Consumers y Domain Events
+- Parte 9: Quartz.NET Jobs
+- Parte 10: Testing (opcional)
+
+---
+
+### ❓ Preguntas Previas
+
+Antes de comenzar, confirma:
+
+1. ¿Deseas usar **AutoMapper** o **Mapster** para mapeo de DTOs?
+2. ¿Deseas implementar **Repository Pattern** (solo si aporta valor real)?
+3. ¿Deseas incluir **tests unitarios** en la guía?
+4. ¿Prefieres **Stripe** o **PayPal** para la pasarela de pagos (o implementación genérica)?
+5. ¿Alguna preferencia específica en estructura de carpetas?
+
+Estoy listo para comenzar cuando me lo indiques. 🚀
+
+```
+
+---
+
+## 📌 FIN DEL PROMPT COMPLETO
+
+Este es el prompt completo y estructurado para generar la guía de Clean Architecture del Sistema DConceptos. El prompt incluye:
+
+✅ **Contexto completo** del sistema
+✅ **Modelo de datos detallado** con todas las entidades
+✅ **Stack tecnológico completo** con versiones
+✅ **Patrones arquitectónicos** explicados
+✅ **Estructura de solución** completa
+✅ **159 funcionalidades backend** documentadas con: propósito, interacciones y flujos
+✅ **Casos de uso de MassTransit** con código completo
+✅ **Jobs de Quartz.NET** con código completo
+✅ **Formato de documentación** estandarizado
+✅ **Criterios de aceptación** claros
+
+El prompt está listo para ser copiado y usado con GitHub Copilot o cualquier LLM. 🎯
+```

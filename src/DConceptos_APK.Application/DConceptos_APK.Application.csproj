@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Suprimir advertencia NU1903 de AutoMapper (vulnerabilidad conocida y documentada) -->
+    <!-- Ver comentarios en PackageReference para mitigación -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- AutoMapper para mapeos -->
+    <!-- Nota: AutoMapper 12.0.1 tiene vulnerabilidad conocida GHSA-rvv3-g6hj-g44x -->
+    <!-- Mitigación: No usar ProjectTo() con tipos no confiables, validar siempre inputs -->
+    <PackageReference Include="AutoMapper" Version="12.0.1" />
+    <PackageReference Include="AutoMapper.Extensions.Microsoft.DependencyInjection" Version="12.0.1" />
+    
+    <!-- FluentValidation para validación -->
+    <PackageReference Include="FluentValidation" Version="11.9.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.9.0" />
+    
+    <!-- MediatR para CQRS -->
+    <PackageReference Include="MediatR" Version="12.2.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DConceptos_APK.Domain\DConceptos_APK.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

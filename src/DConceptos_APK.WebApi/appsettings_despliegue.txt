@@ -1,0 +1,46 @@
+
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning",
+      "Microsoft.EntityFrameworkCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+
+  "Database": {
+    "AutoMigrate": true
+  },
+
+  "ConnectionStrings": {
+        "DefaultConnection": "Host=srv-captain--bd-dconceptos-postgres;Port=5432;Database=dconceptos-db;Username=postgres;Password=c44cdee654f00266;Pooling=true;MinPoolSize=1;MaxPoolSize=20;ConnectionLifetime=300;"
+  },
+
+  "JwtSettings": {
+    "SecretKey": "TuClaveSecretaSuperSeguraDeAlMenos32CaracteresParaHS256_CambiarEnProduccion!",
+    "Issuer": "DConceptosAPI",
+    "Audience": "DConceptosClients",
+    "ExpirationHours": 12
+  },
+
+  "Cors": {
+    "AllowedOrigins": ["http://localhost:4200", "http://localhost:3000"]
+  },
+  "SmtpSettings": {
+    "Host": "smtp.gmail.com",
+    "Port": "587",
+    "Username": "faboale020323@gmail.com",
+    "Password": "qweoffnoidqzqeda",
+    "From": "faboale020323@gmail.com"
+  },
+  "MinioOptions": {
+    "AccessKey": "41976d4c34ab85cf6494f598",
+    "SecretKey": "ab5fece2b29980df31b9859a8b4291fb26b48d",
+    "Bucket": "suntravel",
+    "Endpoint": "suntravel-minio-api.dev.suntravelsonline.com",
+    "Port": 443,
+    "UseSSL": true,
+    "Region": "eu-east-1"
+  }
+}
